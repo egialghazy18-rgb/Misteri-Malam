@@ -8,6 +8,9 @@ run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="Co-op horror survival prototype. First milestone: playable single-player mission slice."
 
+[autoload]
+SaveManager="*res://scripts/save_manager.gd"
+
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720

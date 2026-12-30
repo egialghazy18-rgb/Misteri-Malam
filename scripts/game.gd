@@ -7,6 +7,7 @@ var mission_label: Label
 var hint_label: Label
 var player: CharacterBody3D
 var ghost: CharacterBody3D
+var save_timer := 0.0
 
 func _ready() -> void:
     _build_environment()
@@ -14,6 +15,9 @@ func _ready() -> void:
     _build_ui()
     player = $Player
     ghost = $Ghost
+
+    if SaveManager.has_save():
+        player.global_position = SaveManager.load_position()
     if OS.has_feature("mobile"):
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     else:
@@ -250,7 +254,12 @@ func _build_ui() -> void:
     crosshair.add_theme_font_size_override("font_size", 24)
     layer.add_child(crosshair)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+    save_timer += delta
+    if save_timer >= 3.0 and is_instance_valid(player):
+        SaveManager.save_position(player.global_position)
+        save_timer = 0.0
+
     if mission_done:
         return
 
