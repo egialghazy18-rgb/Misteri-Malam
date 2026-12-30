@@ -36,18 +36,43 @@ jobs:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
 
-      - name: Install Godot export templates
+      - name: Create Android debug keystore
         shell: bash
         run: |
-          mkdir -p ~/.local/share/godot/export_templates/4.3.0.stable
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+
+      - name: Install Godot Android export templates
+        shell: bash
+        run: |
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
+          mkdir -p "$TEMPLATE_DIR"
+
           curl -L --fail --retry 3 \
             https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz \
             -o /tmp/godot_templates.tpz
-          unzip -q /tmp/godot_templates.tpz -d /tmp/godot_templates
-          cp -a /tmp/godot_templates/templates/. \
-            ~/.local/share/godot/export_templates/4.3.0.stable/
 
-      - name: Configure Android SDK paths
+          mkdir -p /tmp/godot_templates
+          unzip -q /tmp/godot_templates.tpz -d /tmp/godot_templates
+          cp -a /tmp/godot_templates/templates/. "$TEMPLATE_DIR/"
+          echo "4.3.stable" > "$TEMPLATE_DIR/version.txt"
+
+          test -f "$TEMPLATE_DIR/android_debug.apk"
+          test -f "$TEMPLATE_DIR/android_release.apk"
+
+      - name: Configure Godot Android paths
         run: |
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.tres <<EOF2
@@ -57,21 +82,23 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF2
 
-      - name: Import project
-        run: godot --headless --editor --path . --quit
+      - name: Validate project and import resources
+        run: |
+          godot --headless --editor --path . --quit
 
       - name: Export Android APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/Misteri-Malam.apk
+          godot --headless --path . \
+            --export-debug "Android" build/Misteri-Malam.apk
+          test -s build/Misteri-Malam.apk
 
       - name: Enforce APK size under 50 MB
         run: |
-          test -f build/Misteri-Malam.apk
           size=$(stat -c%s build/Misteri-Malam.apk)
           echo "APK size: $size bytes"
           if [ "$size" -ge 50000000 ]; then
-            echo "APK exceeds the 50 MB limit."
+            echo "APK exceeds 50 MB"
             exit 1
           fi
 

@@ -7,9 +7,6 @@
 [node name="Main" type="Node3D"]
 script = ExtResource("1_game")
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
-environment = SubResource("Environment_1")
-
 [node name="Player" type="CharacterBody3D" parent="."]
 position = Vector3(0, 1, 4)
 script = ExtResource("2_player")
@@ -17,11 +14,3 @@ script = ExtResource("2_player")
 [node name="Ghost" type="CharacterBody3D" parent="."]
 position = Vector3(0, 1, -9)
 script = ExtResource("3_ghost")
-
-[sub_resource type="Environment" id="Environment_1"]
-background_mode = 1
-background_color = Color(0.008, 0.012, 0.018, 1)
-ambient_light_source = 2
-ambient_light_color = Color(0.18, 0.2, 0.24, 1)
-ambient_light_energy = 0.35
-tonemap_mode = 2
