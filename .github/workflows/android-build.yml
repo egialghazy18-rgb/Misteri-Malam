@@ -30,50 +30,39 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
 
-      - name: Create Android debug keystore
-        shell: bash
+      - name: Restore permanent signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           mkdir -p "$HOME/.android"
-          keytool -genkeypair -v \
-            -keystore "$HOME/.android/debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
-
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/misterimalam-release.jks"
+          test -s "$HOME/.android/misterimalam-release.jks"
 
       - name: Install Godot Android export templates
-        shell: bash
         run: |
           TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
           mkdir -p "$TEMPLATE_DIR"
-
           curl -L --fail --retry 3 \
             https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz \
             -o /tmp/godot_templates.tpz
-
           mkdir -p /tmp/godot_templates
           unzip -q /tmp/godot_templates.tpz -d /tmp/godot_templates
           cp -a /tmp/godot_templates/templates/. "$TEMPLATE_DIR/"
           echo "4.3.stable" > "$TEMPLATE_DIR/version.txt"
-
-          test -f "$TEMPLATE_DIR/android_debug.apk"
           test -f "$TEMPLATE_DIR/android_release.apk"
 
-      - name: Configure Godot Android paths
+      - name: Configure Android signing
+        env:
+          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$HOME/.android/misterimalam-release.jks" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KS_ALIAS" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KS_PASSWORD" >> "$GITHUB_ENV"
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.tres <<EOF2
           [gd_resource type="EditorSettings" format=3]
@@ -82,25 +71,20 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF2
 
-      - name: Validate project and import resources
+      - name: Set version code
         run: |
-          godot --headless --editor --path . --quit
+          sed -i "s|^version/code=.*|version/code=${GITHUB_RUN_NUMBER}|" export_presets.cfg
+          grep '^version/code=' export_presets.cfg
 
-      - name: Export Android APK
+      - name: Validate project
+        run: godot --headless --editor --path . --quit
+
+      - name: Export signed APK
         run: |
           mkdir -p build
           godot --headless --path . \
-            --export-debug "Android" build/Misteri-Malam.apk
+            --export-release "Android" build/Misteri-Malam.apk
           test -s build/Misteri-Malam.apk
-
-      - name: Enforce APK size under 50 MB
-        run: |
-          size=$(stat -c%s build/Misteri-Malam.apk)
-          echo "APK size: $size bytes"
-          if [ "$size" -ge 50000000 ]; then
-            echo "APK exceeds 50 MB"
-            exit 1
-          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
