@@ -88,7 +88,7 @@ func _build_menu() -> void:
     logo.texture = load(ICON_PATH) as Texture2D
     logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    logo.custom_minimum_size = Vector2(300, 250)
+    logo.custom_minimum_size = Vector2(170, 150)
     stack.add_child(logo)
 
     var tagline := Label.new()
@@ -265,9 +265,9 @@ func _build_splash() -> void:
     _splash_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     _splash_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     _splash_logo.set_anchors_preset(Control.PRESET_CENTER)
-    _splash_logo.position = Vector2(-155, -245)
-    _splash_logo.size = Vector2(310, 310)
-    _splash_logo.pivot_offset = Vector2(155, 155)
+    _splash_logo.position = Vector2(-100, -190)
+    _splash_logo.size = Vector2(200, 200)
+    _splash_logo.pivot_offset = Vector2(100, 100)
     splash_layer.add_child(_splash_logo)
 
     var loading := Label.new()

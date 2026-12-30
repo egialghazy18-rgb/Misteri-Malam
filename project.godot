@@ -3,6 +3,8 @@
 config_version=5
 
 [application]
+application/boot_splash/bg_color=Color(0, 0, 0, 1)
+application/boot_splash/fullsize=true
 config/icon="res://assets/app_icon.png"
 config/name="Misteri Malam"
 run/main_scene="res://scenes/main.tscn"
