@@ -46,15 +46,20 @@ func _build_mobile_hud() -> void:
         push_error("Mobile HUD scene tidak ditemukan!")
         return
 
-    var hud: Node = hud_scene.instantiate()
-    hud.name = "MobileHUD"
-    get_tree().root.add_child(hud)
+    var hud_layer := CanvasLayer.new()
+    hud_layer.name = "MobileHUDLayer"
+    hud_layer.layer = 20
+    get_tree().current_scene.add_child(hud_layer)
 
-    hud.connect("move_changed", Callable(self, "_on_mobile_move"))
-    hud.connect("run_changed", Callable(self, "_on_mobile_run"))
-    hud.connect("interact_pressed", Callable(self, "_on_mobile_interact"))
-    hud.connect("flashlight_pressed", Callable(self, "_toggle_flashlight"))
-    hud.connect("look_changed", Callable(self, "_on_mobile_look"))
+    var hud := hud_scene.instantiate()
+    hud.name = "MobileHUD"
+    hud_layer.add_child(hud)
+
+    hud.move_changed.connect(_on_mobile_move)
+    hud.run_changed.connect(_on_mobile_run)
+    hud.interact_pressed.connect(_on_mobile_interact)
+    hud.flashlight_pressed.connect(_toggle_flashlight)
+    hud.look_changed.connect(_on_mobile_look)
 
 func _on_mobile_move(direction: Vector2) -> void:
     mobile_move = direction
