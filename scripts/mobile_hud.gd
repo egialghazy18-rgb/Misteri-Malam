@@ -10,6 +10,7 @@ var joy_active := false
 var joy_pointer := -1
 var joy_vector := Vector2.ZERO
 var look_pointer := -1
+var run_pointer := -1
 var last_look := Vector2.ZERO
 var running := false
 
@@ -126,21 +127,28 @@ func _draw_flash_icon(c: Vector2):
     draw_rect(Rect2(c + Vector2(-5, -7), Vector2(10, 22)), WHITE, true)
     draw_line(c + Vector2(-12, 18), c + Vector2(12, 18), WHITE, 3)
 
+
 func _input(event):
     if event is InputEventScreenTouch:
         if event.pressed:
             _touch_start(event.index, event.position)
         else:
             _touch_end(event.index)
+        get_viewport().set_input_as_handled()
+
     elif event is InputEventScreenDrag:
         _touch_move(event.index, event.position, event.relative)
+        get_viewport().set_input_as_handled()
+
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
         if event.pressed:
             _touch_start(-2, event.position)
         else:
             _touch_end(-2)
-    elif event is InputEventMouseMotion and joy_pointer == -2:
-        _touch_move(-2, event.position, event.relative)
+
+    elif event is InputEventMouseMotion:
+        if joy_pointer == -2 or look_pointer == -2:
+            _touch_move(-2, event.position, event.relative)
 
 func _touch_start(index: int, pos: Vector2):
     if pos.distance_to(_joy_center()) < 85 and joy_pointer == -1:
@@ -149,7 +157,8 @@ func _touch_start(index: int, pos: Vector2):
         _update_joy(pos)
         return
 
-    if pos.distance_to(_run_center()) < 55:
+    if pos.distance_to(_run_center()) < 55 and run_pointer == -1:
+        run_pointer = index
         running = true
         run_changed.emit(true)
         return
@@ -162,9 +171,9 @@ func _touch_start(index: int, pos: Vector2):
         flashlight_pressed.emit()
         return
 
-    if pos.x > size.x * 0.42 and look_pointer == -1:
+    # Area swipe kamera: sisi kanan bagian tengah layar.
+    if pos.x >= size.x * 0.42 and pos.y > 140.0 and pos.y < size.y - 120.0 and look_pointer == -1:
         look_pointer = index
-        last_look = pos
 
 func _touch_move(index: int, pos: Vector2, relative: Vector2):
     if index == joy_pointer:
@@ -178,9 +187,12 @@ func _touch_end(index: int):
         joy_active = false
         joy_vector = Vector2.ZERO
         move_changed.emit(Vector2.ZERO)
+
     if index == look_pointer:
         look_pointer = -1
-    if running:
+
+    if index == run_pointer:
+        run_pointer = -1
         running = false
         run_changed.emit(false)
 

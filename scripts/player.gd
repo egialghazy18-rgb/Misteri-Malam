@@ -3,16 +3,15 @@ extends CharacterBody3D
 @export var walk_speed := 4.0
 @export var sprint_speed := 6.5
 @export var mouse_sensitivity := 0.0022
+@export var touch_sensitivity := 0.0030
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var camera: Camera3D
 var flashlight: SpotLight3D
-var mobile_hud: Control
-
-var yaw := 0.0
-var pitch := 0.0
 var mobile_move := Vector2.ZERO
 var mobile_running := false
+var yaw := 0.0
+var pitch := 0.0
 
 func _ready() -> void:
     var collider := CollisionShape3D.new()
@@ -42,20 +41,20 @@ func _ready() -> void:
         _build_mobile_hud()
 
 func _build_mobile_hud() -> void:
-    var hud_scene := load("res://scenes/mobile_hud.tscn")
+    var hud_scene := load("res://scenes/mobile_hud.tscn") as PackedScene
     if hud_scene == null:
         push_error("Mobile HUD scene tidak ditemukan!")
         return
 
-    mobile_hud = hud_scene.instantiate()
-    mobile_hud.name = "MobileHUD"
-    get_tree().root.add_child.call_deferred(mobile_hud)
+    var hud: Node = hud_scene.instantiate()
+    hud.name = "MobileHUD"
+    get_tree().root.add_child(hud)
 
-    mobile_hud.move_changed.connect(_on_mobile_move)
-    mobile_hud.run_changed.connect(_on_mobile_run)
-    mobile_hud.interact_pressed.connect(_on_mobile_interact)
-    mobile_hud.flashlight_pressed.connect(_toggle_flashlight)
-    mobile_hud.look_changed.connect(_on_mobile_look)
+    hud.connect("move_changed", Callable(self, "_on_mobile_move"))
+    hud.connect("run_changed", Callable(self, "_on_mobile_run"))
+    hud.connect("interact_pressed", Callable(self, "_on_mobile_interact"))
+    hud.connect("flashlight_pressed", Callable(self, "_toggle_flashlight"))
+    hud.connect("look_changed", Callable(self, "_on_mobile_look"))
 
 func _on_mobile_move(direction: Vector2) -> void:
     mobile_move = direction
@@ -68,15 +67,22 @@ func _on_mobile_interact() -> void:
     await get_tree().process_frame
     Input.action_release("interact")
 
+func _on_mobile_look(delta: Vector2) -> void:
+    yaw -= delta.x * touch_sensitivity
+    pitch = clampf(
+        pitch - delta.y * touch_sensitivity,
+        deg_to_rad(-78.0),
+        deg_to_rad(78.0)
+    )
+    rotation.y = yaw
+    camera.rotation.x = pitch
+
 func _toggle_flashlight() -> void:
     flashlight.visible = not flashlight.visible
 
-func _on_mobile_look(delta: Vector2) -> void:
-    _look(delta)
-
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-        _look(event.relative)
+        _look_mouse(event.relative)
 
     if event.is_action_pressed("flashlight"):
         _toggle_flashlight()
@@ -87,9 +93,21 @@ func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+func _look_mouse(relative: Vector2) -> void:
+    yaw -= relative.x * mouse_sensitivity
+    pitch = clampf(
+        pitch - relative.y * mouse_sensitivity,
+        deg_to_rad(-78.0),
+        deg_to_rad(78.0)
+    )
+    rotation.y = yaw
+    camera.rotation.x = pitch
+
 func _physics_process(delta: float) -> void:
     if not is_on_floor():
         velocity.y -= gravity * delta
+    elif velocity.y < 0.0:
+        velocity.y = 0.0
 
     var keyboard_dir := Vector2(
         Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
@@ -99,7 +117,9 @@ func _physics_process(delta: float) -> void:
     var input_dir := mobile_move if mobile_move.length() > 0.05 else keyboard_dir
     input_dir = input_dir.limit_length(1.0)
 
-    var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+    var direction := (
+        transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)
+    ).normalized()
 
     var sprinting := mobile_running or Input.is_action_pressed("sprint")
     var speed := sprint_speed if sprinting else walk_speed
@@ -108,9 +128,3 @@ func _physics_process(delta: float) -> void:
     velocity.z = direction.z * speed
 
     move_and_slide()
-
-func _look(relative: Vector2) -> void:
-    yaw -= relative.x * mouse_sensitivity
-    pitch = clamp(pitch - relative.y * mouse_sensitivity, -1.35, 1.35)
-    rotation.y = yaw
-    camera.rotation.x = pitch
