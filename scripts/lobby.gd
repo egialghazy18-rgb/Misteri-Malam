@@ -2,6 +2,7 @@ extends Control
 
 const UI := preload("res://scripts/ui.gd")
 const Audio := preload("res://scripts/audio.gd")
+const SettingsUI := preload("res://scripts/settings_ui.gd")
 const GAME_SCENE := "res://scenes/gameplay.tscn"
 
 var modal_layer: Control
@@ -81,11 +82,11 @@ func _build_menu() -> void:
     load_button.disabled = not SaveManager.has_save()
     load_button.pressed.connect(_start.bind(true))
     left.add_child(load_button)
-    for entry in [["⚙   SETTING", _settings], ["?   CARA MAIN", _guide], ["ⓘ   ABOUT", _about], ["✕   QUIT", get_tree().quit]]:
+    for entry in [["⚙   PENGATURAN", _settings], ["?   CARA MAIN", _guide], ["ⓘ   ABOUT", _about], ["✕   QUIT", get_tree().quit]]:
         var b := UI.button(entry[0])
         b.pressed.connect(entry[1])
         left.add_child(b)
-    left.add_child(UI.label("MISTERI MALAM  •  v0.4.0", 13, UI.MUTED))
+    left.add_child(UI.label("MISTERI MALAM  •  v0.6.0", 13, UI.MUTED))
 
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -97,7 +98,7 @@ func _build_menu() -> void:
     right.add_theme_constant_override("separation", 14)
     row.add_child(right)
     _card(right, "INFORMASI GAME", "Jelajahi desa yang ditinggalkan. Temukan sesajen dan hadapi sesuatu yang seharusnya tidak pernah bangun.")
-    _card(right, "EPISODE 01  •  GARUT 1941", "3 lokasi  •  3 tingkat kesulitan  •  5 sesajen per map")
+    _card(right, "EPISODE 01  •  GARUT 1941", "3 cerita bersambung  •  teka-teki  •  3 tingkat kesulitan")
     _card(right, "TIPS BERTAHAN", "Sorot dia dengan senter supaya langkahnya melambat.")
 
     var flicker := create_tween().set_loops()
@@ -146,47 +147,38 @@ func _choose_map() -> void:
         preview.pressed.connect(func() -> void:
             SaveManager.map_id = i
             _start(false))
+        preview.disabled = i > SaveManager.unlocked
+        preview.modulate = Color(0.3, 0.3, 0.3) if preview.disabled else Color.WHITE
         column.add_child(preview)
         var pick := UI.button(SaveManager.MAPS[i]["name"], true)
         pick.custom_minimum_size = Vector2(340, 58)
         pick.pressed.connect(func() -> void:
             SaveManager.map_id = i
             _start(false))
+        if i > SaveManager.unlocked:
+            pick.disabled = true
+            pick.text = "TERKUNCI"
         column.add_child(pick)
         column.add_child(UI.label(SaveManager.MAPS[i]["desc"], 16, UI.MUTED))
     box.add_child(difficulty)
     _back(box)
 
-func _slider(box: VBoxContainer, title: String, low: float, high: float, value: float, changed: Callable) -> void:
-    box.add_child(UI.label(title, 18, UI.WHITE))
-    var s := HSlider.new()
-    s.min_value = low
-    s.max_value = high
-    s.step = 0.05
-    s.value = value
-    s.custom_minimum_size = Vector2(440, 40)
-    s.value_changed.connect(changed)
-    box.add_child(s)
-
 func _settings() -> void:
-    var box := _open("SETTING")
-    _slider(box, "VOLUME", 0.0, 1.0, SaveManager.volume, func(v: float) -> void:
-        SaveManager.volume = v
-        SaveManager.apply_volume()
-        SaveManager.save_settings())
-    _slider(box, "SENSITIVITAS KAMERA", 0.4, 2.0, SaveManager.sensitivity, func(v: float) -> void:
-        SaveManager.sensitivity = v
-        SaveManager.save_settings())
+    var box := _open("PENGATURAN")
+    SettingsUI.fill(box, _nothing, _settings)
     _back(box)
+
+func _nothing() -> void:
+    pass
 
 func _guide() -> void:
     var box := _open("CARA MAIN")
-    box.add_child(UI.label("Kiri: joystick untuk jalan.\nGeser sisi kanan layar untuk melihat.\nLari (tahan), Jongkok, Senter, Ambil saat dekat sesajen.\nPanah atas menunjuk tujuan terdekat.\nKumpulkan 5 sesajen lalu lari ke gerbang.", 19, UI.WHITE))
+    box.add_child(UI.label("Kiri: joystick untuk jalan.\nGeser sisi kanan layar untuk melihat.\nLari (tahan), Jongkok, Senter, Ambil saat dekat sesajen.\nPanah atas menunjuk tujuan terdekat.\nIkuti Tujuan Utama. Buka Tas untuk membaca petunjuk.", 19, UI.WHITE))
     _back(box)
 
 func _about() -> void:
     var box := _open("ABOUT")
-    box.add_child(UI.label("Misteri Malam\nGame horor survival Indonesia.\nVersi 0.4.0", 19, UI.WHITE))
+    box.add_child(UI.label("Misteri Malam\nGame horor survival Indonesia.\nVersi 0.6.0", 19, UI.WHITE))
     _back(box)
 
 func _start(resume: bool) -> void:

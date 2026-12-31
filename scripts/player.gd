@@ -10,6 +10,7 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var camera: Camera3D
 var flash_on := true
 var crouching := false
+var flicker := false
 var walk_cycle := 0.0
 var mobile_move := Vector2.ZERO
 var mobile_running := false
@@ -71,7 +72,7 @@ func _process(_delta: float) -> void:
     var t := camera.global_transform
     RenderingServer.global_shader_parameter_set("flash_pos", t.origin)
     RenderingServer.global_shader_parameter_set("flash_dir", -t.basis.z)
-    RenderingServer.global_shader_parameter_set("flash_on", 1.0 if flash_on else 0.0)
+    RenderingServer.global_shader_parameter_set("flash_on", (randf_range(0.15, 1.0) if flicker and randf() < 0.25 else 1.0) if flash_on else 0.0)
 
 func _physics_process(delta: float) -> void:
     if not is_on_floor():

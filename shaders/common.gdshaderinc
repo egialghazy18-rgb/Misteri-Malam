@@ -3,6 +3,7 @@ global uniform vec3 flash_dir;
 global uniform float flash_on;
 global uniform vec3 fog_color;
 global uniform float fog_density;
+global uniform float exposure;
 
 float flashlight(vec3 wpos) {
     vec3 d = wpos - flash_pos;
@@ -20,6 +21,7 @@ vec3 fogged(vec3 c, vec3 wpos, vec3 cam) {
 
 // Color grading sinematik: bayangan kebiruan, highlight hangat.
 vec3 grade(vec3 c) {
+    c *= exposure;
     c = c / (1.0 + c * 0.35);
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(vec3(l), c, 1.12);

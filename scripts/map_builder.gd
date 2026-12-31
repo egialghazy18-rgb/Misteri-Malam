@@ -26,6 +26,7 @@ var rng := RandomNumberGenerator.new()
 var parts := {}
 var lamps: Array = []
 var primitives := {}
+var doors: Array = []
 var ambient := Color(0.11, 0.15, 0.27)
 var moonlight := Color(0.2, 0.27, 0.42)
 
@@ -279,14 +280,14 @@ func _palm(pos: Vector3) -> void:
     solid(pos + Vector3(0, 1.5, 0), Vector3(0.5, 3, 0.5))
 
 func _plants(amount: int, texture: String, low: float, high: float, clear_x: float) -> void:
-    for i in amount:
+    for i in int(amount * SaveManager.density):
         var p := Vector3(rng.randf_range(-33, 33), 0, rng.randf_range(-33, 33))
         if absf(p.x) > clear_x:
             var h := rng.randf_range(low, high)
             card(texture, p, h * 1.3, h, true)
 
 func _rocks(amount: int) -> void:
-    for i in amount:
+    for i in int(amount * SaveManager.density):
         var p := Vector3(rng.randf_range(-32, 32), 0.08, rng.randf_range(-32, 32))
         var s := rng.randf_range(0.2, 0.8)
         if absf(p.x) > 3.0:
@@ -320,6 +321,11 @@ func _house(pos: Vector3, yaw: float, warm: bool) -> void:
     for i in 3:
         box("wood", Vector3(1.3, 0.14, 0.35), t * xf(Vector3(0, 0.62 - i * 0.22, 3.45 + i * 0.3)))
     box("black", Vector3(1.1, 1.9, 0.08), t * xf(Vector3(0, 1.8, 1.93)))
+    var hinge := Node3D.new()
+    hinge.transform = t * xf(Vector3(-0.55, 1.8, 2.0))
+    root.add_child(hinge)
+    _piece(hinge, BoxMesh.new(), Vector3(0.55, 0, 0), Color(0.07, 0.04, 0.025), Vector3(1.1, 1.9, 0.07))
+    doors.append(hinge)
     for x in [-1.7, 1.7]:
         box("warm" if warm else "black", Vector3(0.85, 0.8, 0.06), t * xf(Vector3(x, 2.25, 1.94)))
         box("darkwood", Vector3(0.07, 0.86, 0.05), t * xf(Vector3(x, 2.25, 1.99)))
@@ -454,6 +460,8 @@ func _forest() -> Dictionary:
     var items := [Vector3(-22, 0, 14), Vector3(21, 0, 18), Vector3(-18, 0, -16), Vector3(23, 0, -12), Vector3(4, 0, -5)]
     var clear := items.duplicate()
     clear.append_array([Vector3(0, 0, 27), Vector3(0, 0, -29), Vector3(-11, 0, 2), Vector3(12, 0, -20)])
+    for spot in [Vector2(6, 12), Vector2(-24, -4), Vector2(23, -12), Vector2(12, -17), Vector2(-7, 2)]:
+        clear.append(Vector3(spot.x, 0, spot.y))
     for x in range(-30, 31, 5):
         for z in range(-30, 31, 5):
             var p := Vector3(x + rng.randf_range(-1.8, 1.8), 0, z + rng.randf_range(-1.8, 1.8))
@@ -526,6 +534,7 @@ func _cemetery() -> Dictionary:
     for side in [-1.0, 1.0]:
         _fence(Vector3(3.5 * side, 0, 22), Vector3(30.0 * side, 0, 22))
     _gapura(Vector3(0, 0, 22))
+    _house(Vector3(-12, 0, 28), 90, true)
     _banyan(Vector3(-25, 0, -24))
     _banyan(Vector3(25, 0, 26))
     # Cungkup keramat di tengah
@@ -561,22 +570,63 @@ func _piece(parent: Node3D, shape: Mesh, pos: Vector3, color: Color, size: Vecto
     item.material_override = _flat(color)
     parent.add_child(item)
 
-func offering(pos: Vector3) -> Node3D:
+func open_door(near_to: Vector3) -> void:
+    for door in doors:
+        if door.position.distance_to(near_to) < 14.0:
+            var tween: Tween = door.create_tween()
+            tween.tween_property(door, "rotation:y", door.rotation.y - 1.6, 1.4)
+            tween.tween_interval(2.0)
+            tween.tween_property(door, "rotation:y", door.rotation.y, 0.25)
+            return
+
+# Benda misi. Anak pertama = cahaya penanda yang berdenyut.
+func prop(data: Dictionary) -> Node3D:
     var g := Node3D.new()
-    g.position = pos
+    g.position = data["pos"]
     root.add_child(g)
-    var bowl := CylinderMesh.new()
-    bowl.top_radius = 0.45
-    bowl.bottom_radius = 0.3
-    bowl.height = 0.12
-    _piece(g, bowl, Vector3(0, 0.45, 0), Color(0.3, 0.19, 0.07))
-    _piece(g, BoxMesh.new(), Vector3(0, 0.2, 0), Color(0.09, 0.05, 0.03), Vector3(0.35, 0.4, 0.35))
-    for i in 7:
-        var a := TAU * i / 7.0
-        _piece(g, SphereMesh.new(), Vector3(cos(a) * 0.3, 0.55, sin(a) * 0.3), Color(0.8, 0.07, 0.1) if i % 2 == 0 else Color(0.85, 0.8, 0.62), Vector3.ONE * 0.13)
-    _piece(g, BoxMesh.new(), Vector3(0, 0.65, 0), Color(0.8, 0.75, 0.6), Vector3(0.05, 0.25, 0.05))
-    _piece(g, SphereMesh.new(), Vector3(0, 0.84, 0), Color(1.0, 0.75, 0.25), Vector3(0.09, 0.17, 0.09))
-    _piece(g, SphereMesh.new(), Vector3(0, 0.84, 0), Color(1.0, 0.45, 0.08, 0.16), Vector3.ONE * 0.6)
+    _piece(g, SphereMesh.new(), Vector3(0, 1.35, 0), Color(1.0, 0.8, 0.35, 0.75), Vector3.ONE * 0.12)
+    var cube := BoxMesh.new()
+    var round_mesh := CylinderMesh.new()
+    round_mesh.height = 1.0
+    round_mesh.top_radius = 0.5
+    round_mesh.bottom_radius = 0.5
+    var kind: String = data["prop"]
+    if kind != "spot":
+        _piece(g, cube, Vector3(0, 0.3, 0), Color(0.1, 0.06, 0.035), Vector3(0.6, 0.6, 0.6))
+    match kind:
+        "book":
+            _piece(g, cube, Vector3(0, 0.66, 0), Color(0.35, 0.05, 0.05), Vector3(0.45, 0.12, 0.34))
+            _piece(g, cube, Vector3(0.02, 0.66, 0), Color(0.75, 0.68, 0.5), Vector3(0.44, 0.08, 0.3))
+        "paper":
+            _piece(g, cube, Vector3(0, 0.62, 0), Color(0.72, 0.65, 0.48), Vector3(0.45, 0.02, 0.55))
+        "key":
+            _piece(g, round_mesh, Vector3(-0.13, 0.66, 0), Color(0.75, 0.55, 0.15), Vector3(0.2, 0.05, 0.2))
+            _piece(g, cube, Vector3(0.1, 0.66, 0), Color(0.75, 0.55, 0.15), Vector3(0.3, 0.05, 0.06))
+        "cloth":
+            _piece(g, cube, Vector3(0, 0.66, 0), data["color"], Vector3(0.5, 0.1, 0.4))
+        "offering":
+            _piece(g, round_mesh, Vector3(0, 0.64, 0), Color(0.3, 0.19, 0.07), Vector3(0.8, 0.08, 0.8))
+            for i in 7:
+                var a := TAU * i / 7.0
+                _piece(g, SphereMesh.new(), Vector3(cos(a) * 0.27, 0.73, sin(a) * 0.27), Color(0.8, 0.07, 0.1) if i % 2 == 0 else Color(0.85, 0.8, 0.62), Vector3.ONE * 0.12)
+        "bell":
+            _piece(g, round_mesh, Vector3(0, 0.78, 0), Color(0.6, 0.42, 0.14), Vector3(0.3, 0.3, 0.3))
+            _piece(g, SphereMesh.new(), Vector3(0, 0.96, 0), Color(0.6, 0.42, 0.14), Vector3.ONE * 0.22)
+        "fuel":
+            _piece(g, cube, Vector3(0, 0.85, 0), Color(0.55, 0.06, 0.04), Vector3(0.36, 0.5, 0.22))
+        "generator":
+            _piece(g, cube, Vector3(0, 0.82, 0), Color(0.5, 0.35, 0.04), Vector3(0.9, 0.45, 0.55))
+            _piece(g, round_mesh, Vector3(0.2, 1.12, 0), Color(0.08, 0.08, 0.09), Vector3(0.16, 0.25, 0.16))
+        "ribbon":
+            _piece(g, cube, Vector3(0, 0.9, 0), Color(0.12, 0.08, 0.05), Vector3(0.1, 1.2, 0.1))
+            _piece(g, cube, Vector3(0.14, 1.05, 0), Color(0.95, 0.04, 0.06), Vector3(0.3, 0.14, 0.04))
+        "flower":
+            for i in 5:
+                var a := TAU * i / 5.0
+                _piece(g, SphereMesh.new(), Vector3(cos(a) * 0.1, 0.68, sin(a) * 0.1), Color(0.95, 0.9, 0.7), Vector3(0.14, 0.06, 0.14))
+        "relic":
+            _piece(g, cube, Vector3(0, 0.66, 0), Color(0.85, 0.65, 0.2), Vector3(0.45, 0.05, 0.06))
+            _piece(g, SphereMesh.new(), Vector3(0.24, 0.66, 0), Color(0.8, 0.1, 0.2), Vector3.ONE * 0.13)
     return g
 
 func gate(pos: Vector3) -> Node3D:

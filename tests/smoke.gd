@@ -1,5 +1,5 @@
 extends Node
-# Dijalankan di Actions: buka lobby dan ketiga map untuk menangkap error script.
+# Dijalankan di Actions: menamatkan ketiga cerita secara otomatis.
 
 func _ready() -> void:
     var lobby: Node = load("res://scenes/main.tscn").instantiate()
@@ -16,17 +16,51 @@ func _ready() -> void:
         var game: Node = load("res://scenes/gameplay.tscn").instantiate()
         game.process_mode = Node.PROCESS_MODE_PAUSABLE
         add_child(game)
-        await get_tree().create_timer(0.5).timeout
-        game.open_bag()
-        game.resume_game()
-        game._hurt()
+        game.ghost.process_mode = Node.PROCESS_MODE_DISABLED
+        game.finish_dialog()
+        await get_tree().create_timer(0.3).timeout
         game.pause_game()
         game.resume_game()
-        game.player.global_position = game.info["items"][0]
-        game.interact()
-        await get_tree().create_timer(0.3).timeout
-        assert(game.collected.size() == 1)
+        game._settings()
+        game.resume_game()
+        for style in [false, true]:
+            SaveManager.ghost_3d = style
+            game.apply_settings()
+            game.ghost.wake_up()
+            game.ghost.stun = 0.0
+            game.player.global_position = game.ghost.global_position + Vector3(0, 0, 8)
+            for k in 5:
+                game.ghost._physics_process(0.1)
+        game.player.global_position = game.info["spawn"]
+        game.open_bag()
+        game.resume_game()
+        var guard := 0
+        while not game.finished and guard < 80:
+            guard += 1
+            var step: Dictionary = game.current()
+            match step["type"]:
+                "use", "puzzle":
+                    var target: Dictionary = {}
+                    for entry in game._active_targets():
+                        if not entry.get("wrong", false):
+                            target = entry
+                            break
+                    game.player.global_position = target["pos"]
+                    game.interact()
+                    if step["type"] == "puzzle":
+                        game.resume_game()
+                        game.solve_puzzle(step["puzzle"]["answer"])
+                "survive", "stare":
+                    game.complete_timer()
+                "exit":
+                    game.player.global_position = game.info["exit"]
+            if not game.finished:
+                game.finish_dialog()
+            await get_tree().process_frame
+            await get_tree().process_frame
+        assert(game.won)
         game.queue_free()
+        get_tree().paused = false
         await get_tree().process_frame
     SaveManager.clear_save()
     print("SMOKE OK")

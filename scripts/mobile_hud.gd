@@ -18,8 +18,21 @@ var look_pointer := -1
 var run_pointer := -1
 var joy_vector := Vector2.ZERO
 
-var collected := 0
-var total := 5
+var objective := ""
+var take_label := "Ambil"
+var speed := 0.0
+var yaw := 0.0
+var pitch := 0.0
+var last_yaw := 0.0
+var last_pitch := 0.0
+var lag := Vector2.ZERO
+var stride := 0.0
+var walk := 0.0
+var idle := 0.0
+var reaching := 0.0
+var click := 0.0
+var was_on := true
+var low := 0.0
 var stamina := 1.0
 var battery := 1.0
 var distance := 0.0
@@ -31,13 +44,12 @@ var message_time := 0.0
 var health := 1.0
 var crouching := false
 var flash_on := true
-var bob := 0.0
 var icons := {}
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
-    for id in ["lari", "jongkok", "senter", "tas", "ambil", "tangan_kiri", "tangan_kanan"]:
+    for id in ["lari", "jongkok", "senter", "tas", "ambil", "tangan_kiri", "tangan_kanan", "btn", "btn_on", "knob", "panel"]:
         icons[id] = load("res://assets/hud/%s.png" % id)
 
 func show_message(text: String) -> void:
@@ -46,7 +58,25 @@ func show_message(text: String) -> void:
 
 func _process(delta: float) -> void:
     message_time -= delta
+    # Gerak tangan: napas, ayunan langkah, ketinggalan saat menoleh, jongkok.
+    idle += delta
+    stride += delta * speed * 2.1
+    walk = lerpf(walk, clampf(speed / 4.0, 0.0, 1.7), minf(delta * 8.0, 1.0))
+    var turned := Vector2(wrapf(yaw - last_yaw, -PI, PI), pitch - last_pitch)
+    last_yaw = yaw
+    last_pitch = pitch
+    lag += Vector2(turned.x, turned.y) * 420.0
+    lag = lag.limit_length(80.0).lerp(Vector2.ZERO, minf(delta * 7.0, 1.0))
+    reaching = maxf(reaching - delta, 0.0)
+    if flash_on != was_on:
+        was_on = flash_on
+        click = 0.25
+    click = maxf(click - delta, 0.0)
+    low = lerpf(low, 1.0 if crouching else 0.0, minf(delta * 8.0, 1.0))
     queue_redraw()
+
+func reach() -> void:
+    reaching = 0.6
 
 func release_all() -> void:
     joy_pointer = -1
@@ -82,25 +112,40 @@ func _text(pos: Vector2, text: String, font_size: int, color: Color, width: floa
     draw_string(ThemeDB.fallback_font, pos, text, align, width, font_size, color)
 
 func _round(center: Vector2, radius: float, icon: String, label: String, lit: bool) -> void:
-    draw_circle(center, radius, Color(0.5, 0.03, 0.07, 0.8) if lit else Color(0.02, 0.015, 0.02, 0.68))
-    draw_arc(center, radius, 0, TAU, 64, Color(0.85, 0.82, 0.82, 0.55), 2.5, true)
-    var side := radius * 1.25
+    var outer := radius * 1.14
+    draw_texture_rect(icons["btn_on" if lit else "btn"], Rect2(center - Vector2(outer, outer), Vector2(outer, outer) * 2.0), false)
+    var side := radius * 1.2
     if icon != "":
         draw_texture_rect(icons[icon], Rect2(center - Vector2(side, side) * 0.5, Vector2(side, side)), false)
     if label != "":
         _text(center + Vector2(-radius, radius + 18), label, 19, WHITE, radius * 2, HORIZONTAL_ALIGNMENT_CENTER)
 
-func _hand(id: String, x: float) -> void:
+func _hand(id: String, x: float, right: bool) -> void:
     var texture: Texture2D = icons[id]
-    var scale_factor := size.y / 941.0
-    var area := texture.get_size() * scale_factor
-    var sway := Vector2(sin(bob * 1.3) * 7.0, absf(cos(bob * 1.3)) * 9.0)
+    var area := texture.get_size() * (size.y / 941.0)
+    var side := 1.0 if right else -1.0
+    var offset := Vector2(sin(idle * 1.4 + side) * 5.0, sin(idle * 2.1) * 7.0)
+    offset += Vector2(sin(stride) * 30.0, absf(cos(stride)) * 26.0 + sin(stride) * 30.0 * side) * walk
+    offset += lag + Vector2(0, low * 45.0)
+    offset += Vector2(randf_range(-4, 4), randf_range(-4, 4)) * danger
+    var angle := sin(idle * 1.1 + side) * 0.02 + sin(stride) * 0.06 * walk * side + lag.x * 0.0012
+    if right:
+        offset.y += sin(click / 0.25 * PI) * 24.0
+    else:
+        var grab := sin(reaching / 0.6 * PI)
+        offset += Vector2(size.x * 0.17, -size.y * 0.2) * grab
+        angle += 0.3 * grab
     var tone := Color(1.15, 1.05, 0.95) if flash_on else Color(0.55, 0.6, 0.75)
-    draw_texture_rect(texture, Rect2(Vector2(x - area.x * 0.5, size.y - area.y + 12) + sway, area), false, tone)
+    draw_set_transform(Vector2(x, size.y + 40) + offset, angle)
+    draw_texture_rect(texture, Rect2(Vector2(-area.x * 0.5, -area.y - 8), area), false, tone)
+    draw_set_transform(Vector2.ZERO)
 
 func _draw() -> void:
-    _hand("tangan_kiri", size.x * 0.29)
-    _hand("tangan_kanan", size.x * 0.68)
+    if SaveManager.hands:
+        _hand("tangan_kiri", size.x * 0.29, false)
+        _hand("tangan_kanan", size.x * 0.68, true)
+    if SaveManager.show_fps:
+        _text(Vector2(size.x - 260, 76), "%d FPS" % Engine.get_frames_per_second(), 18, Color(0.6, 1.0, 0.6))
 
     # Tepi merah saat hantu dekat
     if danger > 0.0:
@@ -114,12 +159,11 @@ func _draw() -> void:
     _round(_bag_center(), 44, "tas", "", false)
 
     # Kotak tujuan
-    draw_rect(Rect2(28, 122, 330, 82), Color(0, 0, 0, 0.55))
-    draw_rect(Rect2(40, 134, 24, 26), RED)
-    _text(Vector2(48, 155), "!", 22, WHITE)
+    draw_texture_rect(icons["panel"], Rect2(24, 118, 470, 92), false)
+    draw_circle(Vector2(54, 148), 15, RED)
+    _text(Vector2(50, 156), "!", 22, WHITE)
     _text(Vector2(76, 155), "Tujuan Utama:", 22, Color(1.0, 0.25, 0.28))
-    var goal := "Cari sesajen (%d/%d)" % [collected, total] if collected < total else "Lari ke gerbang!"
-    _text(Vector2(76, 184), goal, 20, WHITE)
+    _text(Vector2(76, 184), objective, 19, WHITE, 384)
 
     # Kompas ke tujuan
     var cc := Vector2(size.x * 0.5, 52)
@@ -134,19 +178,18 @@ func _draw() -> void:
         draw_line(c + d * 8, c + d * 20, Color(1, 1, 1, 0.8), 3)
 
     var jc := _joy_center()
-    draw_circle(jc, 105, Color(0, 0, 0, 0.4))
-    draw_arc(jc, 105, 0, TAU, 64, Color(0.85, 0.82, 0.82, 0.5), 2.5, true)
+    draw_texture_rect(icons["btn"], Rect2(jc - Vector2(122, 122), Vector2(244, 244)), false, Color(1, 1, 1, 0.8))
     for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
         var side: Vector2 = d.orthogonal() * 10.0
         draw_colored_polygon(PackedVector2Array([jc + d * 94, jc + d * 78 + side, jc + d * 78 - side]), Color(1, 1, 1, 0.55))
-    draw_circle(jc + joy_vector * 60, 46, Color(0.75, 0.73, 0.74, 0.65))
+    draw_texture_rect(icons["knob"], Rect2(jc + joy_vector * 60 - Vector2(54, 54), Vector2(108, 108)), false)
 
     _round(_run_center(), 62, "lari", "Lari", run_pointer != -1)
     _round(_crouch_center(), 58, "jongkok", "Jongkok", crouching)
     _round(_flash_center(), 68, "senter", "Senter", flash_on)
     draw_arc(_flash_center(), 74, -PI / 2, -PI / 2 + TAU * maxf(battery, 0.001), 64, Color(1.0, 0.8, 0.3), 5.0, true)
     if can_take:
-        _round(_take_center(), 62, "ambil", "Ambil", true)
+        _round(_take_center(), 62, "ambil", take_label, true)
 
     # Nyawa dan stamina
     var bar := Vector2(58, size.y - 46)

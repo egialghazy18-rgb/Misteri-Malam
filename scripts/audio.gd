@@ -4,7 +4,7 @@ extends RefCounted
 const RATE := 22050
 
 static func make(kind: String) -> AudioStreamWAV:
-    var seconds: float = {"drone": 6.0, "beat": 0.45, "chime": 0.8, "scream": 1.1, "step": 0.12}[kind]
+    var seconds: float = {"drone": 6.0, "beat": 0.45, "chime": 0.8, "scream": 1.1, "step": 0.12, "cry": 2.6, "static": 0.7, "knock": 0.9, "whisper": 1.4, "bell0": 1.2, "bell1": 1.2, "bell2": 1.2}[kind]
     var count := int(RATE * seconds)
     var data := PackedByteArray()
     data.resize(count * 2)
@@ -28,6 +28,19 @@ static func make(kind: String) -> AudioStreamWAV:
             "step":
                 noise = lerpf(noise, randf_range(-1.0, 1.0), 0.15)
                 v = noise * exp(-t * 35.0)
+        if kind == "cry":
+            var f := 520.0 - 70.0 * fmod(t, 0.65) + sin(TAU * 6.0 * t) * 18.0
+            v = sin(TAU * f * t) * absf(sin(PI * t / 0.65)) * (1.0 - t / seconds) * 0.3
+        elif kind == "static":
+            v = randf_range(-0.18, 0.18) * (1.0 if fmod(t, 0.11) < 0.07 else 0.3)
+        elif kind == "knock":
+            v = sin(TAU * 90.0 * t) * exp(-fmod(t, 0.3) * 30.0) * 0.7
+        elif kind == "whisper":
+            noise = lerpf(noise, randf_range(-1.0, 1.0), 0.5)
+            v = noise * absf(sin(TAU * 2.6 * t)) * sin(PI * t / seconds) * 0.35
+        elif kind.begins_with("bell"):
+            var pitch: float = [330.0, 494.0, 740.0][int(kind.right(1))]
+            v = (sin(TAU * pitch * t) + sin(TAU * pitch * 2.76 * t) * 0.4) * exp(-t * 3.0) * 0.45
         data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000.0))
     var wav := AudioStreamWAV.new()
     wav.format = AudioStreamWAV.FORMAT_16_BITS
