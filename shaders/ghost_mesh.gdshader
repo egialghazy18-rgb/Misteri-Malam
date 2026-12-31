@@ -18,13 +18,15 @@ void vertex() {
     VERTEX.x += sin(TIME * 1.9 + VERTEX.y * 5.0 + VERTEX.z * 9.0) * 0.06 * hang;
     // Ujung gaun terdorong kaki yang sedang melangkah.
     float low = (1.0 - smoothstep(0.35, 0.95, VERTEX.y)) * step_amount * walk;
-    VERTEX.z -= sin(phase) * sign(VERTEX.x) * low;
+    // Peralihan kiri-kanan dibuat halus agar kain tidak robek; ujungnya tertinggal ke belakang.
+    VERTEX.z -= sin(phase) * clamp(VERTEX.x * 6.0, -1.0, 1.0) * low * 0.8;
+    VERTEX.z += low * 0.45 + sin(phase * 2.0 + VERTEX.x * 9.0) * low * 0.2;
     wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     wnormal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
 
 float grain(vec3 p) {
-    return fract(sin(dot(floor(p * 160.0), vec3(12.9, 78.2, 37.7))) * 43758.5);
+    return fract(sin(dot(floor(p * 55.0), vec3(12.9, 78.2, 37.7))) * 43758.5);
 }
 
 void fragment() {
@@ -34,7 +36,7 @@ void fragment() {
     float ndl = abs(dot(n, normalize(flash_pos + vec3(0.1, -0.35, 0.0) - wpos)));
     vec3 light = vec3(0.13, 0.17, 0.27) * (0.5 + 0.5 * ndv);
     light += vec3(1.15, 1.02, 0.86) * flashlight(wpos) * 0.6 * pow(ndl, 1.4);
-    vec3 c = COLOR.rgb * light * (0.9 + 0.2 * grain(lpos)) + vec3(0.05, 0.1, 0.19) * pow(1.0 - ndv, 3.0);
+    vec3 c = COLOR.rgb * light * (0.95 + 0.1 * grain(lpos)) + vec3(0.05, 0.1, 0.19) * pow(1.0 - ndv, 3.0);
     // Mata (alpha = 1) menyala dalam gelap.
     c = mix(c, COLOR.rgb * 1.6, step(0.5, COLOR.a));
     c = pow(c, vec3(2.2));

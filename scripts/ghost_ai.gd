@@ -23,6 +23,7 @@ var builder
 var route := PackedVector2Array()
 var route_timer := 0.0
 var stuck := 0.0
+var flow := Vector3.ZERO
 
 func setup(target: CharacterBody3D, start: Vector3, difficulty: int, ghost_kind: int, map: RefCounted) -> void:
     player = target
@@ -156,6 +157,9 @@ func _physics_process(delta: float) -> void:
     # Kalau terlanjur berada di dalam benda, keluar dulu.
     if builder.blocked(global_position):
         global_position = builder.point_of(builder.free_cell(global_position))
+    # Kecepatan berubah bertahap supaya belok dan berhenti tidak patah.
+    flow = Vector3.ZERO if frozen or stun > 0.0 else flow.lerp(move, minf(delta * 7.0, 1.0))
+    move = flow
     if move.length() > 0.05:
         stuck = 0.0 if _walk(move * delta) else stuck + delta
         if stuck > 2.5 and active:
@@ -179,6 +183,8 @@ func _physics_process(delta: float) -> void:
     facing = lerp_angle(facing, atan2(-look.x, -look.z), minf(delta * 6.0, 1.0))
     model.rotation.y = facing
     model.position.y = lift if kind == 2 else 0.0
+    # Pocong condong ke depan saat melompat.
+    model.rotation.x = -lift * 0.3 if kind == 2 else 0.0
     model.scale = Vector3(2.0 - squash, squash, 2.0 - squash)
     model.animate(delta, move.length() * delta, frozen)
 

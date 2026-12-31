@@ -40,7 +40,7 @@ def mix(a, b, t):
     return a * (1 - t) + np.asarray(b) * t
 
 def sculpt(field, lo, hi, step, paint):
-    step *= 1.45
+    step *= 1.6
     lo, hi = V(*lo), V(*hi)
     axes = [np.arange(lo[i], hi[i] + step, step) for i in range(3)]
     grid = np.stack(np.meshgrid(*axes, indexing="ij"), -1)
@@ -105,16 +105,16 @@ def hair(count, length, face_open, lift=0.0, strays=True):
         end = (x * R.uniform(0.1, 0.27), -L, z * R.uniform(0.1, 0.27) + 0.03)
         pts = [bez([root, ctrl, drop, end], t) for t in np.linspace(0, 1, 9)]
         pts = [p + R.normal(0, 0.006, 3) * (k / 8) for k, p in enumerate(pts)]
-        w = R.uniform(0.012, 0.03)
+        w = R.uniform(0.028, 0.055)
         shade = R.uniform(0.008, 0.05)
-        out.append(ribbon(pts, [w * (1 - 0.85 * k / 8) for k in range(9)], V(shade, shade, shade * 1.15)))
+        out.append(ribbon(pts, [w * (1 - 0.55 * k / 8) for k in range(9)], V(shade, shade, shade * 1.15)))
     if strays:
         for x0 in (-0.092, 0.008, 0.093):
             for j in range(2):
                 x = x0 + R.uniform(-0.012, 0.012)
                 pts = [bez([(x * 0.3, 0.17, -0.03), (x, 0.17, -0.19), (x * 1.35, 0.02, -0.18),
                             (x * 1.5 + R.uniform(-0.05, 0.05), -R.uniform(0.2, length * 0.8), -0.14)], t) for t in np.linspace(0, 1, 10)]
-                out.append(ribbon(pts, [0.006 * (1 - 0.8 * k / 9) for k in range(10)], V(0.012, 0.012, 0.015)))
+                out.append(ribbon(pts, [0.009 * (1 - 0.6 * k / 9) for k in range(10)], V(0.012, 0.012, 0.015)))
     return merge(*out)
 
 # ---------- kepala ----------
@@ -274,7 +274,7 @@ def kunti():
     for s in (-1, 1):
         body.append(limb([(0, 1.53, 0.02), (s * 0.23, 1.5, 0.02)], [0.05, 0.045], cloth * 0.9, 0.012))
     add("body", "", (0, 0, 0), merge(*body))
-    add("head", "body", (0, 1.83, -0.11), merge(head_part(), hair(520, 1.0, 0.55)))
+    add("head", "body", (0, 1.83, -0.11), merge(head_part(), hair(240, 1.0, 0.55)))
     for s, k in ((-1, "l"), (1, "r")):
         sh = (s * 0.23, 1.49, 0.02); el = (s * 0.1, -0.44, 0.03)
         sleeve = gown([(0.095, -0.36), (0.062, -0.2), (0.052, 0.02)], cloth, seg=24, ragged=0.12, depth=1.0, blood=False)
@@ -310,7 +310,7 @@ def crawler():
         rags.append(ribbon(pts, [R.uniform(0.03, 0.08) * (1 - 0.7 * k / 5) for k in range(6)], V(sh, sh * 0.95, sh * 0.85), side=(1, 0, R.uniform(-0.4, 0.4))))
     neck = limb([(0, 0.6, -0.3), (0, 0.53, -0.44), (0, 0.55, -0.54)], [0.06, 0.038, 0.045], skin, 0.008)
     add("body", "", (0, 0, 0), merge(torso, neck, *ribs, *knobs, *rags))
-    head = merge(head_part(skin, 1.25), hair(430, 0.72, 0.62))
+    head = merge(head_part(skin, 1.25), hair(200, 0.72, 0.62))
     add("head", "body", (0, 0.58, -0.6), head)
     for s, k in ((-1, "l"), (1, "r")):
         el = (s * 0.42, 0.2, 0.03)

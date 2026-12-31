@@ -52,3 +52,26 @@ blob = (noise(14, 8) * 0.55 + noise(40, 9) * 0.45) - d * 0.75
 alpha = np.where(blob > 0.12, 255, 0).astype(np.uint8)
 col = np.ones((256, 256, 3)) * np.array([78, 6, 8]) * (0.6 + 0.8 * noise(20, 10))[..., None]
 Image.fromarray(np.dstack([np.clip(col, 0, 255).astype(np.uint8), alpha]), "RGBA").save(out + "/blood.png")
+
+def banana():
+    r = np.random.default_rng(21)
+    im = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.polygon([(482, 1023), (542, 1023), (526, 470), (498, 470)], fill=(62, 70, 34, 255))
+    for i, (dx, dy) in enumerate([(-470, -40), (-380, -300), (-190, -430), (40, -450), (250, -400), (420, -250), (470, 40), (-330, 130), (320, 170)]):
+        base = np.array([512, 520.0]); tip = base + [dx, dy]
+        mid = base + np.array([dx * 0.45, dy * 0.75 - 150])
+        t = np.linspace(0, 1, 40)[:, None]
+        spine = (1 - t) ** 2 * base + 2 * (1 - t) * t * mid + t ** 2 * tip
+        tang = np.gradient(spine, axis=0); tang /= np.linalg.norm(tang, axis=1, keepdims=True)
+        side = np.c_[-tang[:, 1], tang[:, 0]]
+        width = (np.sin(np.clip(t[:, 0] * 0.92 + 0.04, 0, 1) * np.pi) ** 0.7 * r.uniform(62, 92))
+        g = int(r.uniform(66, 104))
+        for s, shade in ((1, 1.0), (-1, 0.72)):
+            edge = spine + side * (s * width * (1 - 0.45 * (r.random(40) > 0.86)))[:, None]
+            d.polygon([tuple(p) for p in spine] + [tuple(p) for p in edge[::-1]], fill=(int(g * 0.42 * shade), int(g * shade), int(g * 0.34 * shade), 255))
+        for k in range(3, 36, 4):
+            for s in (1, -1):
+                d.line([tuple(spine[k]), tuple(spine[k + 3] + side[k] * s * width[k] * 0.9)], fill=(30, int(g * 0.6), 24, 255), width=3)
+        d.line([tuple(p) for p in spine], fill=(128, 138, 60, 255), width=8)
+    im.resize((256, 256), Image.LANCZOS).save(out + "/banana.png")
+banana()

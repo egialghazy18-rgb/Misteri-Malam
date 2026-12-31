@@ -347,6 +347,7 @@ func _house(pos: Vector3, yaw: float, warm: bool) -> void:
         box("warm" if warm else "black", Vector3(0.85, 0.8, 0.04), t * xf(Vector3(x, 1.6, 2.0)))
         box("darkwood", Vector3(0.07, 0.86, 0.05), t * xf(Vector3(x, 1.6, 2.03)))
         box("darkwood", Vector3(0.9, 0.07, 0.05), t * xf(Vector3(x, 1.6, 2.03)))
+    _house_detail(t, warm)
     _furniture(t, yaw)
     lamp(t * Vector3(0, 2.2, 0), Color(1.1, 0.6, 0.26) if warm else Color(0.5, 0.38, 0.3), 4.5)
     box("warm", Vector3(0.16, 0.22, 0.16), t * xf(Vector3(0, 2.4, 0)))
@@ -354,6 +355,35 @@ func _house(pos: Vector3, yaw: float, warm: bool) -> void:
         lamp(t * Vector3(0, 2.3, 2.8), Color(1.3, 0.6, 0.2), 7.0)
         box("warm", Vector3(0.2, 0.3, 0.2), t * xf(Vector3(1.0, 2.3, 2.9)))
     _door(t * xf(Vector3(-0.63, 1.05, 1.9)))
+
+# Detail rumah panggung: dinding segitiga, lis atap, bubungan, pondasi, daun jendela, kusen.
+func _house_detail(t: Transform3D, warm: bool) -> void:
+    for x in [-3.11, 3.11]:
+        gable("weave", Vector3(4.5, 1.5, 0.04), t * xf(Vector3(x, 3.48, 0), 90))
+        box("darkwood", Vector3(0.08, 1.45, 0.1), t * xf(Vector3(x * 1.008, 3.45, 0)))
+        box("black", Vector3(0.05, 0.3, 0.6), t * xf(Vector3(x * 1.006, 3.55, 0)))
+        for side in [-1.0, 1.0]:
+            box("darkwood", Vector3(0.12, 0.14, 3.4), t * xf(Vector3(x * 1.012, 3.66, 1.4 * side), 0, Vector3(34 * side, 0, 0)))
+    box("darkwood", Vector3(6.35, 0.16, 0.22), t * xf(Vector3(0, 4.62, 0)))
+    for i in 9:
+        box("darkwood", Vector3(0.08, 0.09, 0.5), t * xf(Vector3(-2.6 + i * 0.65, 2.62, -2.2)))
+    box("stone", Vector3(5.3, 0.3, 0.12), t * xf(Vector3(0, 0.15, -2.02)))
+    for x in [-2.62, 2.62]:
+        box("stone", Vector3(0.12, 0.3, 4.1), t * xf(Vector3(x, 0.15, 0)))
+    for x in [-0.68, 0.68]:
+        box("wood", Vector3(0.1, 2.2, 0.28), t * xf(Vector3(x, 1.1, 1.9)))
+    box("wood", Vector3(1.5, 0.12, 0.3), t * xf(Vector3(0, 2.18, 1.9)))
+    for x in [-1.7, 1.7]:
+        for y in [1.17, 2.04]:
+            box("wood", Vector3(1.04, 0.09, 0.12), t * xf(Vector3(x, y, 2.03)))
+        for side in [-1.0, 1.0]:
+            box("wood", Vector3(0.09, 0.95, 0.1), t * xf(Vector3(x + side * 0.48, 1.6, 2.03)))
+        var out := signf(x)
+        box("darkwood", Vector3(0.4, 0.84, 0.05), t * xf(Vector3(x + out * 0.66, 1.6, 2.1), -28 * out))
+        for i in 4:
+            box("black", Vector3(0.32, 0.03, 0.06), t * xf(Vector3(x + out * 0.66, 1.34 + i * 0.17, 2.12), -28 * out))
+    if warm:
+        lamp(t * Vector3(0, 1.6, 2.6), Color(1.0, 0.45, 0.14), 3.5)
 
 func _furniture(t: Transform3D, yaw: float) -> void:
     # Dipan dengan tikar dan bantal
@@ -629,7 +659,7 @@ func _village() -> Dictionary:
                 _tree(p)
     _log(Vector3(16, 0, 18), 30)
     _rocks(70)
-    _plants(1500, "tuft", 0.25, 0.6, 2.8)
+    _plants(1100, "tuft", 0.25, 0.6, 2.8)
     _plants(160, "leaves", 0.6, 1.2, 6.0)
     return {"spawn": Vector3(0, 0.1, 27), "ghost": Vector3(0, 0, -22), "exit": Vector3(0, 0, -30), "kind": 0,
         "items": [Vector3(15, 0, 11), Vector3(-19, 0, -6), Vector3(20, 0, -5), Vector3(0, 0, -15), Vector3(-17, 0, 14)]}
@@ -869,7 +899,7 @@ func _dress(map_id: int, info: Dictionary) -> void:
                 road = road or (absf(p.z + 8.0) < 2.6 and absf(p.x) < 25.0)
             elif map_id == 1:
                 road = absf(p.x - sin(p.z * 0.13) * 1.2) < 2.4 or absf(p.z - 10.0) < 2.8
-            flat("litter", p + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5)), rng.randf_range(1.6, 3.2))
+            flat("litter", p + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5)), rng.randf_range(1.3, 2.4))
             if road or rng.randf() > 0.5 + 0.3 * minf(SaveManager.density, 1.0) or not _free_spot(p, 0.9, keep):
                 continue
             var pick := rng.randi_range(0, 7)
@@ -1010,6 +1040,9 @@ func _hwall(from: Vector2, to: Vector2, gaps: Array = []) -> void:
     for gap in gaps:
         var top := Vector3(gap, 2.65, line) if along_x else Vector3(line, 2.65, gap)
         box("plaster", Vector3(1.4, 1.1, 0.2) if along_x else Vector3(0.2, 1.1, 1.4), xf(top))
+        for edge in [-0.72, 0.72]:
+            var post := Vector3(gap + edge, 1.08, line) if along_x else Vector3(line, 1.08, gap + edge)
+            box("darkwood", Vector3(0.12, 2.16, 0.3) if along_x else Vector3(0.3, 2.16, 0.12), xf(post))
         if along_x:
             _door(xf(Vector3(gap - 0.63, 1.05, line)))
         else:
@@ -1120,6 +1153,40 @@ func _ambulance(p: Vector3) -> void:
     lamp(p + Vector3(0, 2.8, 0.9), Color(1.5, 0.15, 0.12), 7.0)
     solid(p + Vector3(0, 1.0, 0.3), Vector3(2.4, 2.0, 4.8))
 
+func _window(pos: Vector3, yaw: float, lit: bool) -> void:
+    var t := xf(pos, yaw)
+    box("warm" if lit else "black", Vector3(1.3, 1.25, 0.04), t)
+    for x in [-0.68, 0.0, 0.68]:
+        box("darkwood", Vector3(0.09, 1.34, 0.08), t * xf(Vector3(x, 0, 0.02)))
+    for y in [-0.66, 0.0, 0.66]:
+        box("darkwood", Vector3(1.45, 0.09, 0.08), t * xf(Vector3(0, y, 0.02)))
+    box("stone", Vector3(1.65, 0.12, 0.24), t * xf(Vector3(0, -0.76, 0.08)))
+
+func _hospital_detail() -> void:
+    # Atap pelana besar, terlihat dari halaman.
+    gable("roof", Vector3(34.6, 4.0, 41.6), xf(Vector3(0, HEIGHT + 2.14, -6)))
+    box("darkwood", Vector3(34.8, 0.22, 0.3), xf(Vector3(0, HEIGHT + 0.2, 14.75)))
+    for i in 8:
+        var x := -14.0 + i * 4.0
+        if absf(x) > 3.0:
+            _window(Vector3(x, 1.75, 14.13), 0, i % 3 == 0)
+            _window(Vector3(x, 1.75, 13.87), 180, false)
+    for i in 9:
+        var z := -23.0 + i * 4.2
+        _window(Vector3(-16.13, 1.75, z), -90, i % 4 == 1)
+        _window(Vector3(16.13, 1.75, z), 90, false)
+        _window(Vector3(-15.87, 1.75, z), 90, false)
+    # Teras masuk
+    box("roof", Vector3(6.4, 0.16, 3.0), xf(Vector3(0, 3.05, 15.5), 0, Vector3(9, 0, 0)))
+    for x in [-2.9, 2.9]:
+        cyl("plaster", 0.17, 0.2, 2.9, xf(Vector3(x, 1.45, 16.7)))
+        box("stone", Vector3(0.5, 0.25, 0.5), xf(Vector3(x, 0.12, 16.7)))
+        solid(Vector3(x, 1.45, 16.7), Vector3(0.4, 2.9, 0.4))
+    # Balok langit-langit
+    for i in 10:
+        for x in [-9.0, 0.0, 9.0]:
+            box("darkwood", Vector3(8.9 if x != 0.0 else 4.0, 0.16, 0.2), xf(Vector3(x * 1.0, HEIGHT - 0.09, -24.0 + i * 4.0)))
+
 func _hospital() -> Dictionary:
     ambient = Color(0.1, 0.15, 0.16)
     moonlight = Color(0.12, 0.18, 0.24)
@@ -1137,6 +1204,7 @@ func _hospital() -> Dictionary:
     _hwall(Vector2(-16, 14), Vector2(16, 14), [-0.7, 0.7])
     _hwall(Vector2(-16, -26), Vector2(-16, 14))
     _hwall(Vector2(16, -26), Vector2(16, 14))
+    _hospital_detail()
     # Sekat ruangan
     for z in [6.0, -6.0, -10.0, -18.0]:
         _hwall(Vector2(-16, z), Vector2(-2, z))
