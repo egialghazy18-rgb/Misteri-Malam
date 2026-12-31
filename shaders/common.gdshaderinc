@@ -7,9 +7,9 @@ global uniform float fog_density;
 float flashlight(vec3 wpos) {
     vec3 d = wpos - flash_pos;
     float dist = length(d);
-    float cone = smoothstep(0.82, 0.97, dot(d / max(dist, 0.001), flash_dir));
+    float cone = smoothstep(0.78, 0.99, dot(d / max(dist, 0.001), flash_dir));
     float att = clamp(1.0 - dist / 26.0, 0.0, 1.0);
-    return flash_on * cone * att * att * 3.2;
+    return flash_on * cone * att * att * 4.0;
 }
 
 vec3 fogged(vec3 c, vec3 wpos, vec3 cam) {
