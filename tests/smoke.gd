@@ -23,14 +23,13 @@ func _ready() -> void:
         game.resume_game()
         game._settings()
         game.resume_game()
-        for style in [false, true]:
-            SaveManager.ghost_3d = style
-            game.apply_settings()
-            game.ghost.wake_up()
-            game.ghost.stun = 0.0
-            game.player.global_position = game.ghost.global_position + Vector3(0, 0, 8)
-            for k in 5:
-                game.ghost._physics_process(0.1)
+        game.apply_settings()
+        game.ghost.wake_up()
+        game.ghost.stun = 0.0
+        game.player.global_position = game.ghost.global_position + Vector3(0, 0, 8)
+        for k in 5:
+            game.ghost._physics_process(0.1)
+        assert(game.ghost.model.head != null)
         game.player.global_position = game.info["spawn"]
         game.open_bag()
         game.resume_game()

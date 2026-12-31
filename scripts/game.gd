@@ -90,7 +90,6 @@ func _ready() -> void:
 func apply_settings() -> void:
     film.visible = SaveManager.film
     player.camera.far = [45.0, 70.0, 120.0][SaveManager.view]
-    ghost.apply_style()
 
 # ---------- misi ----------
 func current() -> Dictionary:
@@ -524,9 +523,9 @@ func _jumpscare(duration: float, keep: bool) -> void:
     face.mouse_filter = Control.MOUSE_FILTER_IGNORE
     face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     layer.add_child(face)
-    face.pivot_offset = get_viewport().get_visible_rect().size * Vector2(0.5, 0.25)
+    face.pivot_offset = get_viewport().get_visible_rect().size * Vector2(0.5, 0.42)
     var tween := layer.create_tween()
-    tween.tween_property(face, "scale", Vector2(3.0, 3.0), duration).from(Vector2(0.8, 0.8))
+    tween.tween_property(face, "scale", Vector2(1.9, 1.9), duration).from(Vector2(0.75, 0.75))
     for i in 4:
         tween.tween_property(face, "position", Vector2(34 if i % 2 == 0 else -34, 0), 0.05)
     if not keep:

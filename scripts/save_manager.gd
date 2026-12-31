@@ -24,12 +24,11 @@ var res_scale := 0.8
 var density := 1.0
 var view := 1
 var film := true
-var ghost_3d := true
 var hands := true
 var vibrate := true
 var brightness := 1.0
 
-const EXTRA := ["quality", "fps", "show_fps", "res_scale", "density", "view", "film", "ghost_3d", "hands", "vibrate", "brightness"]
+const EXTRA := ["quality", "fps", "show_fps", "res_scale", "density", "view", "film", "hands", "vibrate", "brightness"]
 
 func _ready() -> void:
     var cfg := ConfigFile.new()

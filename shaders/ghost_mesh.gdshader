@@ -2,21 +2,20 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 #include "res://shaders/common.gdshaderinc"
 
-uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable, hint_default_white;
-uniform vec3 tint : source_color = vec3(1.0);
 uniform float sway = 0.0;
 uniform float step_amount = 0.0;
 uniform float phase = 0.0;
 uniform float walk = 0.0;
-uniform float glow = 0.0;
 
 varying vec3 wpos;
 varying vec3 wnormal;
+varying vec3 lpos;
 
 void vertex() {
-    // Ujung rambut melambai.
-    float w = UV.y * UV.y * sway;
-    VERTEX.x += sin(TIME * 2.3 + VERTEX.y * 5.0 + VERTEX.z * 9.0) * 0.05 * w;
+    lpos = VERTEX;
+    // Rambut yang menggantung melambai pelan.
+    float hang = max(-VERTEX.y - 0.18, 0.0) * sway;
+    VERTEX.x += sin(TIME * 1.9 + VERTEX.y * 5.0 + VERTEX.z * 9.0) * 0.06 * hang;
     // Ujung gaun terdorong kaki yang sedang melangkah.
     float low = (1.0 - smoothstep(0.35, 0.95, VERTEX.y)) * step_amount * walk;
     VERTEX.z -= sin(phase) * sign(VERTEX.x) * low;
@@ -24,13 +23,20 @@ void vertex() {
     wnormal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
 
+float grain(vec3 p) {
+    return fract(sin(dot(floor(p * 160.0), vec3(12.9, 78.2, 37.7))) * 43758.5);
+}
+
 void fragment() {
-    vec3 base = texture(tex, UV).rgb * tint;
     vec3 view = normalize(CAMERA_POSITION_WORLD - wpos);
-    float facing = abs(dot(normalize(wnormal), view));
-    vec3 light = vec3(0.14, 0.19, 0.3) * (0.45 + 0.55 * facing);
-    light += vec3(1.0, 0.86, 0.66) * flashlight(wpos) * (0.12 + 0.3 * facing);
-    light += vec3(0.1, 0.2, 0.35) * pow(1.0 - facing, 3.0);
-    vec3 c = base * mix(light, vec3(2.0), glow);
-    ALBEDO = grade(mix(c, fogged(c, wpos, CAMERA_POSITION_WORLD), 0.7));
+    vec3 n = normalize(wnormal);
+    float ndv = abs(dot(n, view));
+    float ndl = abs(dot(n, normalize(flash_pos + vec3(0.1, -0.35, 0.0) - wpos)));
+    vec3 light = vec3(0.13, 0.17, 0.27) * (0.5 + 0.5 * ndv);
+    light += vec3(1.15, 1.02, 0.86) * flashlight(wpos) * 0.6 * pow(ndl, 1.4);
+    vec3 c = COLOR.rgb * light * (0.9 + 0.2 * grain(lpos)) + vec3(0.05, 0.1, 0.19) * pow(1.0 - ndv, 3.0);
+    // Mata (alpha = 1) menyala dalam gelap.
+    c = mix(c, COLOR.rgb * 1.6, step(0.5, COLOR.a));
+    c = pow(c, vec3(2.2));
+    ALBEDO = grade(mix(c, fogged(c, wpos, CAMERA_POSITION_WORLD), 0.6));
 }

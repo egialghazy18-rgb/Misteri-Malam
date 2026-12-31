@@ -3,6 +3,7 @@ extends RefCounted
 # Cahaya bulan dan lentera dihitung sekali (vertex color), senter di shader.
 
 const Textures := preload("res://scripts/textures.gd")
+const Story := preload("res://scripts/story.gd")
 const CHUNK := 22.0
 const MOON_DIR := Vector3(-0.35, 0.75, -0.55)
 
@@ -17,6 +18,7 @@ const SOLIDS := {
     "bark": ["bark", Color(1, 1, 1), 0.7, 0.0],
     "cloth": ["cloth", Color(0.85, 0.85, 0.8), 0.9, 0.0],
     "clay": ["dirt", Color(1.0, 0.6, 0.45), 1.2, 0.0],
+    "weave": ["weave", Color(0.95, 0.9, 0.85), 0.8, 0.0],
     "warm": ["cloth", Color(1.0, 0.55, 0.15), 1.0, 1.0],
     "black": ["bark", Color(0.12, 0.12, 0.14), 1.0, 0.0],
 }
@@ -27,6 +29,7 @@ var parts := {}
 var lamps: Array = []
 var primitives := {}
 var doors: Array = []
+var blocks: Array = []
 var ambient := Color(0.11, 0.15, 0.27)
 var moonlight := Color(0.2, 0.27, 0.42)
 
@@ -41,6 +44,7 @@ func build(parent: Node3D, map_id: int) -> Dictionary:
             info = _cemetery()
         _:
             info = _village()
+    _dress(map_id, info)
     _finalize()
     return info
 
@@ -203,6 +207,8 @@ func _finalize() -> void:
     parts.clear()
 
 func solid(pos: Vector3, size: Vector3, yaw: float = 0.0) -> void:
+    if size.x < 20.0 and size.z < 20.0:
+        blocks.append([pos, size, yaw])
     var body := StaticBody3D.new()
     var col := CollisionShape3D.new()
     var shape := BoxShape3D.new()
@@ -309,12 +315,12 @@ func _house(pos: Vector3, yaw: float, warm: bool) -> void:
     var t := xf(pos, yaw)
     box("darkwood", Vector3(5.4, 0.08, 4.2), t * xf(Vector3(0, 0.04, 0)))
     box("wood", Vector3(5.4, 0.07, 1.4), t * xf(Vector3(0, 0.035, 2.75)))
-    _wall(t, "wood", Vector3(5, 2.6, 0.16), Vector3(0, 1.3, -1.9), yaw)
+    _wall(t, "weave", Vector3(5, 2.6, 0.16), Vector3(0, 1.3, -1.9), yaw)
     for x in [-2.5, 2.5]:
-        _wall(t, "wood", Vector3(0.16, 2.6, 3.8), Vector3(x, 1.3, 0), yaw)
+        _wall(t, "weave", Vector3(0.16, 2.6, 3.8), Vector3(x, 1.3, 0), yaw)
     for x in [-1.6, 1.6]:
-        _wall(t, "wood", Vector3(1.9, 2.6, 0.16), Vector3(x, 1.3, 1.9), yaw)
-    box("wood", Vector3(1.3, 0.5, 0.16), t * xf(Vector3(0, 2.35, 1.9)))
+        _wall(t, "weave", Vector3(1.9, 2.6, 0.16), Vector3(x, 1.3, 1.9), yaw)
+    box("weave", Vector3(1.3, 0.5, 0.16), t * xf(Vector3(0, 2.35, 1.9)))
     for x in [-2.55, -0.72, 0.72, 2.55]:
         box("darkwood", Vector3(0.14, 2.6, 0.22), t * xf(Vector3(x, 1.3, 1.9)))
     box("darkwood", Vector3(5.1, 0.08, 3.9), t * xf(Vector3(0, 2.66, 0)))
@@ -727,6 +733,153 @@ func _cemetery() -> Dictionary:
     _plants(900, "tuft", 0.2, 0.55, 2.4)
     return {"spawn": Vector3(0, 0.1, 29), "ghost": Vector3(0, 0, -26), "exit": Vector3(0, 0, -30), "kind": 2,
         "items": [Vector3(0, 0, 0), Vector3(-17.5, 0, -19.5), Vector3(17.5, 0, -19.5), Vector3(-17.5, 0, 13.5), Vector3(17.5, 0, 3)]}
+
+# ---------- detail pengisi ----------
+func flat(texture: String, pos: Vector3, size: float) -> void:
+    var yaw := rng.randf() * TAU
+    var x := Vector3(cos(yaw), 0, sin(yaw)) * size * 0.5
+    var z := Vector3(-x.z, 0, x.x)
+    var arrays := []
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([-x - z, x - z, x + z, -x + z])
+    arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+    arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+    arrays[Mesh.ARRAY_TEX_UV2] = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+    arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+    _add("card_" + texture, arrays, Transform3D(Basis(), pos + Vector3(0, rng.randf_range(0.055, 0.075), 0)))
+
+func _free_spot(p: Vector3, radius: float, keep: Array) -> bool:
+    for k in keep:
+        if Vector2(p.x - k.x, p.z - k.z).length() < radius + 1.6:
+            return false
+    for b in blocks:
+        var d: Vector3 = (p - b[0]).rotated(Vector3.UP, -deg_to_rad(b[2]))
+        if absf(d.x) < b[1].x * 0.5 + radius and absf(d.z) < b[1].z * 0.5 + radius:
+            return false
+    return true
+
+func _woodpile(p: Vector3, yaw: float) -> void:
+    var t := xf(p, yaw)
+    for row in 3:
+        for i in 5 - row:
+            cyl("bark", 0.11, 0.11, 1.1, t * xf(Vector3((i - (4 - row) * 0.5) * 0.23, 0.11 + row * 0.2, 0), 0, Vector3(90, 0, 0)))
+    solid(p + Vector3(0, 0.3, 0), Vector3(1.2, 0.6, 1.1), yaw)
+
+func _barrels(p: Vector3) -> void:
+    for i in rng.randi_range(2, 3):
+        var q := p + Vector3(i * 0.55 - 0.5, 0, rng.randf_range(-0.2, 0.2))
+        cyl("wood", 0.25, 0.27, 0.8, xf(q + Vector3(0, 0.4, 0), rng.randf() * 360.0))
+        for y in [0.15, 0.65]:
+            cyl("black", 0.285, 0.285, 0.05, xf(q + Vector3(0, y, 0)))
+    solid(p + Vector3(0, 0.4, 0), Vector3(1.5, 0.8, 0.7))
+
+func _crates(p: Vector3) -> void:
+    var yaw := rng.randf() * 360.0
+    box("wood", Vector3(0.75, 0.6, 0.75), xf(p + Vector3(0, 0.3, 0), yaw))
+    box("darkwood", Vector3(0.79, 0.07, 0.79), xf(p + Vector3(0, 0.45, 0), yaw))
+    box("wood", Vector3(0.5, 0.42, 0.5), xf(p + Vector3(0.1, 0.81, 0), yaw + 25.0))
+    cyl("roof", 0.34, 0.22, 0.3, xf(p + Vector3(0.75, 0.15, 0.2)))
+    solid(p + Vector3(0, 0.45, 0), Vector3(0.8, 0.9, 0.8), yaw)
+
+func _mortar(p: Vector3) -> void:
+    cyl("darkwood", 0.3, 0.2, 0.55, xf(p + Vector3(0, 0.27, 0)))
+    cyl("black", 0.2, 0.2, 0.02, xf(p + Vector3(0, 0.56, 0)))
+    cyl("wood", 0.05, 0.05, 1.5, xf(p + Vector3(0.28, 0.72, 0), 0, Vector3(0, 0, 14)))
+    solid(p + Vector3(0, 0.3, 0), Vector3(0.6, 0.6, 0.6))
+
+func _dead_tree(p: Vector3) -> void:
+    var h := rng.randf_range(3.0, 4.6)
+    cyl("bark", 0.07, 0.28, h, xf(p + Vector3(0, h / 2, 0), 0, Vector3(rng.randf_range(-7, 7), 0, rng.randf_range(-7, 7))))
+    for i in 6:
+        var a := TAU * i / 6.0 + rng.randf()
+        var y := rng.randf_range(h * 0.45, h)
+        var reach := rng.randf_range(0.5, 1.2)
+        var out := Vector3(cos(a), 0, sin(a))
+        cyl("bark", 0.015, 0.07, reach * 1.4, xf(p + out * reach * 0.5 + Vector3(0, y + reach * 0.4, 0), -rad_to_deg(a), Vector3(0, 0, -52)))
+        cyl("bark", 0.008, 0.028, 0.7, xf(p + out * reach + Vector3(0, y + reach, 0), rng.randf() * 360.0, Vector3(30, 0, 35)))
+    solid(p + Vector3(0, 1.2, 0), Vector3(0.5, 2.4, 0.5))
+
+func _bush(p: Vector3) -> void:
+    for i in 4:
+        var w := rng.randf_range(0.8, 1.4)
+        card("leaves", p + Vector3(rng.randf_range(-0.6, 0.6), -0.1, rng.randf_range(-0.6, 0.6)), w, w * 0.85)
+    for i in 3:
+        card("tuft", p + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)), 0.8, rng.randf_range(0.5, 1.0))
+
+func _stump(p: Vector3) -> void:
+    cyl("bark", 0.3, 0.42, 0.55, xf(p + Vector3(0, 0.27, 0)))
+    cyl("wood", 0.29, 0.29, 0.02, xf(p + Vector3(0, 0.56, 0)))
+    for i in 4:
+        var a := TAU * i / 4.0 + rng.randf()
+        cyl("bark", 0.04, 0.13, 0.8, xf(p + Vector3(cos(a) * 0.55, 0.08, sin(a) * 0.55), -rad_to_deg(a), Vector3(0, 0, -78)))
+    for i in 5:
+        var q := p + Vector3(rng.randf_range(-0.7, 0.7), 0, rng.randf_range(-0.7, 0.7))
+        cyl("cloth", 0.02, 0.03, 0.12, xf(q + Vector3(0, 0.06, 0)))
+        ball("clay", Vector3(0.14, 0.08, 0.14), q + Vector3(0, 0.13, 0))
+    solid(p + Vector3(0, 0.3, 0), Vector3(0.7, 0.6, 0.7))
+
+func _boulders(p: Vector3) -> void:
+    ball("stone", Vector3(1.3, 0.9, 1.1), p + Vector3(0, 0.25, 0))
+    ball("stone", Vector3(0.7, 0.55, 0.8), p + Vector3(0.8, 0.14, 0.3))
+    ball("stone", Vector3(0.4, 0.3, 0.4), p + Vector3(-0.7, 0.08, -0.4))
+    solid(p + Vector3(0, 0.4, 0), Vector3(1.2, 0.8, 1.0))
+
+func _old_grave(p: Vector3) -> void:
+    var yaw := rng.randf() * 360.0
+    box("stone", Vector3(0.5, rng.randf_range(0.4, 0.8), 0.13), xf(p + Vector3(0, 0.25, 0), yaw, Vector3(rng.randf_range(-20, 20), 0, rng.randf_range(-18, 18))))
+    ball("dirt", Vector3(0.7, 0.3, 1.4), p + Vector3(0, 0.08, 0.3))
+    for i in 6:
+        ball("clay" if i % 2 == 0 else "cloth", Vector3.ONE * 0.08, p + Vector3(rng.randf_range(-0.4, 0.4), 0.2, rng.randf_range(0, 0.8)))
+    solid(p + Vector3(0, 0.3, 0), Vector3(0.5, 0.6, 0.3))
+
+func _dress(map_id: int, info: Dictionary) -> void:
+    var keep: Array = [info["spawn"], info["exit"], info["ghost"]]
+    keep.append_array(info["items"])
+    for step in Story.get_map(map_id)["steps"]:
+        for target in step.get("targets", []):
+            keep.append(target["pos"])
+    for door in doors:
+        keep.append(door["center"])
+    var step := 3.6
+    for ix in 17:
+        for iz in 17:
+            var p := Vector3(-29 + ix * step + rng.randf_range(-1.2, 1.2), 0, -29 + iz * step + rng.randf_range(-1.2, 1.2))
+            if absf(p.x) > 32.0 or absf(p.z) > 32.0:
+                continue
+            var road := absf(p.x) < 3.4
+            if map_id == 0:
+                road = road or (absf(p.z + 8.0) < 2.6 and absf(p.x) < 25.0)
+            elif map_id == 1:
+                road = absf(p.x - sin(p.z * 0.13) * 1.2) < 2.4 or absf(p.z - 10.0) < 2.8
+            flat("litter", p + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5)), rng.randf_range(1.6, 3.2))
+            if road or rng.randf() > 0.5 + 0.3 * minf(SaveManager.density, 1.0) or not _free_spot(p, 0.9, keep):
+                continue
+            var pick := rng.randi_range(0, 7)
+            match map_id:
+                0:
+                    match pick:
+                        0: _woodpile(p, rng.randf() * 180.0)
+                        1: _barrels(p)
+                        2: _crates(p)
+                        3: _mortar(p)
+                        4: card("banana", p, rng.randf_range(2.4, 3.4), rng.randf_range(2.4, 3.4))
+                        5: _dead_tree(p)
+                        _: _bush(p)
+                1:
+                    match pick:
+                        0: _stump(p)
+                        1: _boulders(p)
+                        2: _dead_tree(p)
+                        3: card("bamboo", p, 2.6, rng.randf_range(3.5, 5.5))
+                        4: card("banana", p, 1.8, 1.4)
+                        _: _bush(p)
+                _:
+                    match pick:
+                        0, 1: _old_grave(p)
+                        2: _dead_tree(p)
+                        3: _boulders(p)
+                        4: _stump(p)
+                        _: _bush(p)
 
 # ---------- objek misi ----------
 func _flat(color: Color) -> StandardMaterial3D:

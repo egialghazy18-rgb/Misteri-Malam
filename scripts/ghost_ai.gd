@@ -4,7 +4,7 @@ signal caught
 
 const Textures := preload("res://scripts/textures.gd")
 const Model := preload("res://scripts/ghost_model.gd")
-const KINDS := [["kunti", 2.1], ["merangkak", 1.5], ["pocong", 2.0]]
+const KINDS := ["kunti", "merangkak", "pocong"]
 
 var active := false
 var hunting := false
@@ -13,8 +13,6 @@ var player: CharacterBody3D
 var speed := 2.4
 var kind := 0
 var time := 0.0
-var figure: MeshInstance3D
-var material: ShaderMaterial
 var texture: Texture2D
 var home := Vector3.ZERO
 var stun := 0.0
@@ -28,33 +26,10 @@ func setup(target: CharacterBody3D, start: Vector3, difficulty: int, ghost_kind:
     home = start
     speed = [1.9, 2.4, 3.0][difficulty]
     global_position = start
-    texture = Textures.get_texture("res://assets/ghosts/%s.png" % KINDS[kind][0])
-    var height: float = KINDS[kind][1]
-    var width := height * texture.get_width() / texture.get_height()
-    var quad := QuadMesh.new()
-    quad.size = Vector2(width, height)
-    quad.center_offset = Vector3(0, height * 0.5, 0)
-    quad.subdivide_width = 18
-    quad.subdivide_depth = 30
-    material = ShaderMaterial.new()
-    material.shader = load("res://shaders/ghost.gdshader")
-    material.set_shader_parameter("tex", texture)
-    material.set_shader_parameter("kind", kind)
-    material.set_shader_parameter("half_width", width * 0.5)
-    material.set_shader_parameter("height", height)
-    figure = MeshInstance3D.new()
-    figure.mesh = quad
-    figure.material_override = material
-    figure.extra_cull_margin = 3.0
-    add_child(figure)
+    texture = Textures.get_texture("res://assets/ghosts/%s.png" % KINDS[kind])
     model = Model.new()
     add_child(model)
     model.build(kind)
-    apply_style()
-
-func apply_style() -> void:
-    figure.visible = not SaveManager.ghost_3d
-    model.visible = SaveManager.ghost_3d
 
 func wake_up() -> void:
     if not active:
@@ -147,18 +122,13 @@ func _physics_process(delta: float) -> void:
         var air := sin(minf(hop / 0.65, 1.0) * PI)
         lift = 0.0 if frozen else air * (0.6 if active else 0.3)
         squash = 1.0 if frozen else 0.9 + air * 0.14
-    figure.position.y = lift
-    if SaveManager.ghost_3d:
-        # Saat berjalan menghadap arah jalan, saat diam menatap pemain.
-        var look: Vector3 = move if move.length() > 0.15 else direction
-        facing = lerp_angle(facing, atan2(-look.x, -look.z), minf(delta * 6.0, 1.0))
-        model.rotation.y = facing
-        model.position.y = lift if kind == 2 else 0.0
-        model.scale = Vector3(2.0 - squash, squash, 2.0 - squash)
-        model.animate(delta, move.length() * delta, frozen)
-    material.set_shader_parameter("moving", clampf(move.length() / 2.0, 0.0, 1.0))
-    material.set_shader_parameter("squash", squash)
-    material.set_shader_parameter("still", 1.0 if frozen else 0.0)
+    # Saat berjalan menghadap arah jalan, saat diam menatap pemain.
+    var look: Vector3 = move if move.length() > 0.15 else direction
+    facing = lerp_angle(facing, atan2(-look.x, -look.z), minf(delta * 6.0, 1.0))
+    model.rotation.y = facing
+    model.position.y = lift if kind == 2 else 0.0
+    model.scale = Vector3(2.0 - squash, squash, 2.0 - squash)
+    model.animate(delta, move.length() * delta, frozen)
 
     if active and stun <= 0.0 and distance < 1.15:
         stun = 3.0

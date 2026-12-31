@@ -66,7 +66,6 @@ static func fill(box: VBoxContainer, changed: Callable, rebuild: Callable) -> vo
     _cycle(grid, "KEPADATAN (map baru)", [0.45, 1.0, 1.4], ["RENDAH", "SEDANG", "TINGGI"], "density", apply)
     _cycle(grid, "JARAK PANDANG", [0, 1, 2], ["DEKAT", "SEDANG", "JAUH"], "view", apply)
     _cycle(grid, "EFEK FILM", [false, true], ["MATI", "NYALA"], "film", apply)
-    _cycle(grid, "HANTU", [true, false], ["3D BERJALAN", "FOTO"], "ghost_3d", apply)
     _cycle(grid, "TANGAN", [true, false], ["TAMPIL", "SEMBUNYI"], "hands", apply)
     _cycle(grid, "GETAR", [true, false], ["NYALA", "MATI"], "vibrate", apply)
     _slider(grid, "RESOLUSI 3D", 0.5, 1.0, "res_scale", apply)
