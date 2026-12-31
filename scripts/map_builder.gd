@@ -1,82 +1,205 @@
 extends RefCounted
-# Membuat tiga map dari bentuk dasar + tekstur noise.
+# Semua benda diam digabung per petak dan per bahan supaya ringan.
+# Cahaya bulan dan lentera dihitung sekali (vertex color), senter di shader.
+
+const Textures := preload("res://scripts/textures.gd")
+const CHUNK := 22.0
+const MOON_DIR := Vector3(-0.35, 0.75, -0.55)
+
+# nama: [tekstur, warna, skala, glow]
+const SOLIDS := {
+    "dirt": ["dirt", Color(1, 1, 1), 0.3, 0.0],
+    "grass": ["grass", Color(1, 1, 1), 0.25, 0.0],
+    "wood": ["wood", Color(1, 1, 1), 0.5, 0.0],
+    "darkwood": ["wood", Color(0.5, 0.45, 0.42), 0.6, 0.0],
+    "stone": ["stone", Color(1, 1, 1), 0.6, 0.0],
+    "roof": ["roof", Color(1, 1, 1), 0.45, 0.0],
+    "bark": ["bark", Color(1, 1, 1), 0.7, 0.0],
+    "cloth": ["cloth", Color(0.85, 0.85, 0.8), 0.9, 0.0],
+    "clay": ["dirt", Color(1.0, 0.6, 0.45), 1.2, 0.0],
+    "warm": ["cloth", Color(1.0, 0.55, 0.15), 1.0, 1.0],
+    "black": ["bark", Color(0.12, 0.12, 0.14), 1.0, 0.0],
+}
 
 var root: Node3D
 var rng := RandomNumberGenerator.new()
-var mats := {}
+var parts := {}
+var lamps: Array = []
+var primitives := {}
+var ambient := Color(0.11, 0.15, 0.27)
+var moonlight := Color(0.2, 0.27, 0.42)
 
 func build(parent: Node3D, map_id: int) -> Dictionary:
     root = parent
     rng.seed = 1941 + map_id
+    var info: Dictionary
     match map_id:
         1:
-            return _forest()
+            info = _forest()
         2:
-            return _cemetery()
+            info = _cemetery()
         _:
-            return _village()
+            info = _village()
+    _finalize()
+    return info
 
-# ---------- material & bentuk ----------
-func mat(color: Color, rough: bool = true, glow: float = 0.0) -> StandardMaterial3D:
-    var key := "%s_%s_%s" % [color, rough, glow]
-    if mats.has(key):
-        return mats[key]
-    var m := StandardMaterial3D.new()
-    m.albedo_color = color
-    m.roughness = 0.95
-    if rough:
-        var noise := FastNoiseLite.new()
-        noise.frequency = 0.06
-        noise.fractal_octaves = 4
-        var tex := NoiseTexture2D.new()
-        tex.width = 256
-        tex.height = 256
-        tex.seamless = true
-        tex.noise = noise
-        var ramp := Gradient.new()
-        ramp.set_color(0, Color(0.45, 0.45, 0.45))
-        ramp.set_color(1, Color(1.25, 1.25, 1.25))
-        tex.color_ramp = ramp
-        m.albedo_texture = tex
-        m.uv1_triplanar = true
-        m.uv1_scale = Vector3.ONE * 0.35
-    if glow > 0.0:
-        m.emission_enabled = true
-        m.emission = color
-        m.emission_energy_multiplier = glow
-    mats[key] = m
+# ---------- geometri ----------
+func xf(pos: Vector3, yaw: float = 0.0, rot: Vector3 = Vector3.ZERO, size: Vector3 = Vector3.ONE) -> Transform3D:
+    var turn := Basis.from_euler(Vector3(deg_to_rad(rot.x), deg_to_rad(rot.y + yaw), deg_to_rad(rot.z)))
+    return Transform3D(turn * Basis.from_scale(size), pos)
+
+func _add(material: String, arrays: Array, transform: Transform3D) -> void:
+    var key := "%s|%d|%d" % [material, floori(transform.origin.x / CHUNK), floori(transform.origin.z / CHUNK)]
+    if not parts.has(key):
+        parts[key] = []
+    parts[key].append([arrays, transform])
+
+func box(material: String, size: Vector3, at: Transform3D) -> void:
+    var key := "b%s" % size
+    if not primitives.has(key):
+        var m := BoxMesh.new()
+        m.size = size
+        m.subdivide_width = int(size.x / 1.2)
+        m.subdivide_height = int(size.y / 1.2)
+        m.subdivide_depth = int(size.z / 1.2)
+        primitives[key] = m.get_mesh_arrays()
+    _add(material, primitives[key], at)
+
+func cyl(material: String, top: float, bottom: float, height: float, at: Transform3D) -> void:
+    var key := "c%s_%s_%s" % [top, bottom, height]
+    if not primitives.has(key):
+        var m := CylinderMesh.new()
+        m.top_radius = top
+        m.bottom_radius = bottom
+        m.height = height
+        m.radial_segments = 8
+        m.rings = int(height / 1.5)
+        primitives[key] = m.get_mesh_arrays()
+    _add(material, primitives[key], at)
+
+func ball(material: String, size: Vector3, pos: Vector3) -> void:
+    if not primitives.has("ball"):
+        var m := SphereMesh.new()
+        m.radius = 0.5
+        m.height = 1.0
+        m.radial_segments = 9
+        m.rings = 5
+        primitives["ball"] = m.get_mesh_arrays()
+    _add(material, primitives["ball"], xf(pos, rng.randf() * 360.0, Vector3.ZERO, size))
+
+func gable(material: String, size: Vector3, at: Transform3D) -> void:
+    var key := "p%s" % size
+    if not primitives.has(key):
+        var m := PrismMesh.new()
+        m.size = size
+        m.subdivide_depth = int(size.z / 1.2)
+        primitives[key] = m.get_mesh_arrays()
+    _add(material, primitives[key], at)
+
+# Kartu silang bertekstur untuk daun, rumput, pisang, bambu.
+func card(texture: String, pos: Vector3, width: float, height: float, sway: bool = true, planes: int = 2) -> void:
+    var verts := PackedVector3Array()
+    var normals := PackedVector3Array()
+    var uvs := PackedVector2Array()
+    var uv2 := PackedVector2Array()
+    var indices := PackedInt32Array()
+    var yaw := rng.randf() * PI
+    for p in planes:
+        var side := Vector3(cos(yaw + PI * p / planes), 0, sin(yaw + PI * p / planes)) * width * 0.5
+        var base := verts.size()
+        for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+            verts.append(side * (corner.x * 2.0 - 1.0) + Vector3(0, (1.0 - corner.y) * height, 0))
+            normals.append(Vector3.UP)
+            uvs.append(corner)
+            uv2.append(Vector2(1.0 - corner.y if sway else 0.0, 0))
+        for i in [0, 1, 2, 0, 2, 3]:
+            indices.append(base + i)
+    var arrays := []
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX] = verts
+    arrays[Mesh.ARRAY_NORMAL] = normals
+    arrays[Mesh.ARRAY_TEX_UV] = uvs
+    arrays[Mesh.ARRAY_TEX_UV2] = uv2
+    arrays[Mesh.ARRAY_INDEX] = indices
+    _add("card_" + texture, arrays, Transform3D(Basis(), pos))
+
+func _material(key: String) -> ShaderMaterial:
+    var m := ShaderMaterial.new()
+    if key.begins_with("card_"):
+        m.shader = load("res://shaders/card.gdshader")
+        m.set_shader_parameter("tex", Textures.get_texture("res://assets/tex/%s.png" % key.substr(5)))
+    else:
+        var spec: Array = SOLIDS[key]
+        m.shader = load("res://shaders/world.gdshader")
+        m.set_shader_parameter("tex", Textures.get_texture("res://assets/tex/%s.png" % spec[0]))
+        m.set_shader_parameter("tint", spec[1])
+        m.set_shader_parameter("scale", spec[2])
+        m.set_shader_parameter("glow", spec[3])
     return m
 
-func mesh(parent: Node3D, shape: Mesh, pos: Vector3, material: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-    var item := MeshInstance3D.new()
-    item.mesh = shape
-    item.position = pos
-    item.rotation_degrees = rot
-    item.material_override = material
-    parent.add_child(item)
-    return item
+func _bake(p: Vector3, n: Vector3, near: Array) -> Color:
+    var c := ambient + moonlight * maxf(n.dot(MOON_DIR.normalized()), 0.0)
+    for source_light in near:
+        var d: Vector3 = source_light[0] - p
+        var dist := d.length()
+        if dist < source_light[2]:
+            var att := 1.0 - dist / float(source_light[2])
+            var facing := maxf(n.dot(d / maxf(dist, 0.01)), 0.0) * 0.6 + 0.4
+            c += source_light[1] * (att * att * facing)
+    return Color(c.r * 0.5, c.g * 0.5, c.b * 0.5, 1.0)
 
-func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-    var shape := BoxMesh.new()
-    shape.size = size
-    return mesh(parent, shape, pos, mat(color), rot)
-
-func cyl(parent: Node3D, top: float, bottom: float, height: float, pos: Vector3, color: Color, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-    var shape := CylinderMesh.new()
-    shape.top_radius = top
-    shape.bottom_radius = bottom
-    shape.height = height
-    shape.radial_segments = 8
-    shape.rings = 1
-    return mesh(parent, shape, pos, mat(color), rot)
-
-func ball(parent: Node3D, radius: float, pos: Vector3, material: Material) -> MeshInstance3D:
-    var shape := SphereMesh.new()
-    shape.radius = radius
-    shape.height = radius * 1.7
-    shape.radial_segments = 10
-    shape.rings = 6
-    return mesh(parent, shape, pos, material)
+func _finalize() -> void:
+    var materials := {}
+    for key in parts:
+        var info: PackedStringArray = key.split("|")
+        var center := Vector3((int(info[1]) + 0.5) * CHUNK, 0, (int(info[2]) + 0.5) * CHUNK)
+        var near: Array = []
+        for entry in lamps:
+            if Vector2(entry[0].x - center.x, entry[0].z - center.z).length() < entry[2] + CHUNK:
+                near.append(entry)
+        var verts := PackedVector3Array()
+        var normals := PackedVector3Array()
+        var colors := PackedColorArray()
+        var uvs := PackedVector2Array()
+        var uv2 := PackedVector2Array()
+        var indices := PackedInt32Array()
+        var is_card: bool = info[0].begins_with("card_")
+        for part in parts[key]:
+            var source: Array = part[0]
+            var t: Transform3D = part[1]
+            var normal_basis := t.basis.inverse().transposed()
+            var base := verts.size()
+            var source_verts: PackedVector3Array = source[Mesh.ARRAY_VERTEX]
+            var source_normals: PackedVector3Array = source[Mesh.ARRAY_NORMAL]
+            for i in source_verts.size():
+                var p := t * source_verts[i]
+                var n := (normal_basis * source_normals[i]).normalized()
+                verts.append(p)
+                normals.append(n)
+                colors.append(_bake(p, n, near))
+            uvs.append_array(source[Mesh.ARRAY_TEX_UV])
+            if is_card:
+                uv2.append_array(source[Mesh.ARRAY_TEX_UV2])
+            for i in source[Mesh.ARRAY_INDEX]:
+                indices.append(base + i)
+        var arrays := []
+        arrays.resize(Mesh.ARRAY_MAX)
+        arrays[Mesh.ARRAY_VERTEX] = verts
+        arrays[Mesh.ARRAY_NORMAL] = normals
+        arrays[Mesh.ARRAY_COLOR] = colors
+        arrays[Mesh.ARRAY_TEX_UV] = uvs
+        if is_card:
+            arrays[Mesh.ARRAY_TEX_UV2] = uv2
+        arrays[Mesh.ARRAY_INDEX] = indices
+        var mesh := ArrayMesh.new()
+        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        if not materials.has(info[0]):
+            materials[info[0]] = _material(info[0])
+        var instance := MeshInstance3D.new()
+        instance.mesh = mesh
+        instance.material_override = materials[info[0]]
+        root.add_child(instance)
+    parts.clear()
 
 func solid(pos: Vector3, size: Vector3, yaw: float = 0.0) -> void:
     var body := StaticBody3D.new()
@@ -89,250 +212,343 @@ func solid(pos: Vector3, size: Vector3, yaw: float = 0.0) -> void:
     body.rotation_degrees.y = yaw
     root.add_child(body)
 
-func light(parent: Node3D, pos: Vector3, color: Color, energy: float, reach: float) -> OmniLight3D:
-    var l := OmniLight3D.new()
-    l.position = pos
-    l.light_color = color
-    l.light_energy = energy
-    l.omni_range = reach
-    parent.add_child(l)
-    return l
+# ---------- benda ----------
+func lamp(pos: Vector3, color: Color = Color(1.5, 0.7, 0.24), reach: float = 9.0) -> void:
+    lamps.append([pos, color, reach])
 
-func group(pos: Vector3, yaw: float = 0.0) -> Node3D:
-    var g := Node3D.new()
-    g.position = pos
-    g.rotation_degrees.y = yaw
-    root.add_child(g)
-    return g
+func _lantern(pos: Vector3) -> void:
+    cyl("darkwood", 0.05, 0.07, 1.9, xf(pos + Vector3(0, 0.95, 0)))
+    box("warm", Vector3(0.22, 0.3, 0.22), xf(pos + Vector3(0, 2.05, 0)))
+    box("black", Vector3(0.34, 0.06, 0.34), xf(pos + Vector3(0, 2.24, 0)))
+    lamp(pos + Vector3(0, 2.0, 0))
 
-# ---------- dasar ----------
-func _base(ground: Color, sky: Color, fog: Color, density: float) -> void:
+func _sky(top: Color, horizon: Color, moon: Color, density: float) -> void:
+    var sky_material := ShaderMaterial.new()
+    sky_material.shader = load("res://shaders/sky.gdshader")
+    sky_material.set_shader_parameter("top", top)
+    sky_material.set_shader_parameter("horizon", horizon)
+    sky_material.set_shader_parameter("moon_color", moon)
+    var sky := Sky.new()
+    sky.sky_material = sky_material
+    sky.radiance_size = Sky.RADIANCE_SIZE_32
     var env := Environment.new()
-    env.background_mode = Environment.BG_COLOR
-    env.background_color = sky
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.34, 0.38, 0.55)
-    env.ambient_light_energy = 0.6
-    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    env.fog_enabled = true
-    env.fog_light_color = fog
-    env.fog_density = density
-    env.fog_sky_affect = 0.25
+    env.background_mode = Environment.BG_SKY
+    env.sky = sky
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+    env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
     var world := WorldEnvironment.new()
     world.environment = env
     root.add_child(world)
-    var moon := DirectionalLight3D.new()
-    moon.rotation_degrees = Vector3(-35, -25, 0)
-    moon.light_color = Color(0.5, 0.6, 0.9)
-    moon.light_energy = 0.55
-    root.add_child(moon)
-    var disc := StandardMaterial3D.new()
-    disc.albedo_color = Color(0.9, 0.9, 0.82)
-    disc.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    disc.disable_fog = true
-    ball(root, 3.0, Vector3(-18, 32, -75), disc)
-    # Tanah dipotong per petak supaya lampu tidak hilang di HP.
-    var tile := PlaneMesh.new()
-    tile.size = Vector2(12, 12)
-    for x in 6:
-        for z in 6:
-            mesh(root, tile, Vector3(-30 + x * 12, 0, -30 + z * 12), mat(ground))
-    solid(Vector3(0, -0.5, 0), Vector3(80, 1, 80))
+    var linear := horizon.srgb_to_linear()
+    RenderingServer.global_shader_parameter_set("fog_color", Vector3(linear.r, linear.g, linear.b))
+    RenderingServer.global_shader_parameter_set("fog_density", density)
+
+func _ground(material: String) -> void:
+    var plane := PlaneMesh.new()
+    plane.size = Vector2(11, 11)
+    plane.subdivide_width = 9
+    plane.subdivide_depth = 9
+    var arrays := plane.get_mesh_arrays()
+    for x in 8:
+        for z in 8:
+            _add(material, arrays, xf(Vector3(-38.5 + x * 11, 0, -38.5 + z * 11)))
+    solid(Vector3(0, -0.5, 0), Vector3(90, 1, 90))
     for side in [-1.0, 1.0]:
         solid(Vector3(34.0 * side, 2, 0), Vector3(1, 4, 70))
         solid(Vector3(0, 2, 34.0 * side), Vector3(70, 4, 1))
-    for i in 90:
-        var a := TAU * i / 90.0
-        _tree(Vector3(cos(a) * rng.randf_range(35, 40), 0, sin(a) * rng.randf_range(35, 40)), false)
-
-func _grass(amount: int, color: Color) -> void:
-    var blade := PrismMesh.new()
-    blade.size = Vector3(0.1, 0.45, 0.02)
-    var multi := MultiMesh.new()
-    multi.transform_format = MultiMesh.TRANSFORM_3D
-    multi.mesh = blade
-    multi.instance_count = amount
-    for i in amount:
-        var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.5))
-        multi.set_instance_transform(i, Transform3D(basis, Vector3(rng.randf_range(-32, 32), 0.2, rng.randf_range(-32, 32))))
-    var inst := MultiMeshInstance3D.new()
-    inst.multimesh = multi
-    inst.material_override = mat(color, false)
-    root.add_child(inst)
+    # Dinding hutan di tepi map
+    for i in 110:
+        var a := TAU * i / 110.0
+        var r := rng.randf_range(35, 39)
+        var p := Vector3(clampf(cos(a) * r * 1.3, -r, r), 0, clampf(sin(a) * r * 1.3, -r, r))
+        _tree(p, false)
+        card("leaves", p * 1.06, 5.0, 4.5, false)
 
 func _tree(pos: Vector3, collide: bool = true) -> void:
-    var g := group(pos, rng.randf() * 360.0)
-    var h := rng.randf_range(3.5, 6.0)
-    cyl(g, 0.16, 0.38, h, Vector3(0, h / 2, 0), Color(0.16, 0.1, 0.07))
-    for i in 3:
-        ball(g, rng.randf_range(0.9, 1.6), Vector3(rng.randf_range(-0.8, 0.8), h + rng.randf_range(-0.4, 0.8), rng.randf_range(-0.8, 0.8)), mat(Color(0.05, 0.13, 0.08)))
+    var h := rng.randf_range(4.0, 6.5)
+    cyl("bark", 0.14, 0.36, h, xf(pos + Vector3(0, h / 2, 0), rng.randf() * 360.0))
+    for i in 6:
+        var offset := Vector3(rng.randf_range(-1.3, 1.3), h - 1.6 + rng.randf_range(-0.6, 1.2), rng.randf_range(-1.3, 1.3))
+        card("leaves", pos + offset, rng.randf_range(2.2, 3.4), rng.randf_range(2.0, 3.0))
     if collide:
-        solid(pos + Vector3(0, 1.5, 0), Vector3(0.7, 3, 0.7))
+        solid(pos + Vector3(0, 1.5, 0), Vector3(0.6, 3, 0.6))
 
-func _dead_tree(pos: Vector3) -> void:
-    var g := group(pos, rng.randf() * 360.0)
-    cyl(g, 0.12, 0.34, 3.6, Vector3(0, 1.8, 0), Color(0.2, 0.17, 0.15))
-    for i in 4:
-        var side := -1.0 if i % 2 == 0 else 1.0
-        cyl(g, 0.02, 0.09, 1.7, Vector3(0.55 * side, 2.2 + i * 0.4, 0), Color(0.2, 0.17, 0.15), Vector3(0, 0, -50.0 * side))
-    solid(pos + Vector3(0, 1.5, 0), Vector3(0.6, 3, 0.6))
+func _palm(pos: Vector3) -> void:
+    cyl("bark", 0.12, 0.25, 6.5, xf(pos + Vector3(0, 3.25, 0), 0, Vector3(0, 0, rng.randf_range(-6, 6))))
+    card("banana", pos + Vector3(0, 4.8, 0), 4.6, 3.0, true, 3)
+    solid(pos + Vector3(0, 1.5, 0), Vector3(0.5, 3, 0.5))
 
-func _lantern(pos: Vector3, lit: bool = true) -> void:
-    var g := group(pos)
-    cyl(g, 0.05, 0.07, 1.9, Vector3(0, 0.95, 0), Color(0.18, 0.12, 0.07))
-    mesh(g, BoxMesh.new(), Vector3(0, 2.0, 0), mat(Color(1.0, 0.55, 0.18), false, 2.0)).scale = Vector3(0.22, 0.3, 0.22)
-    if lit:
-        light(g, Vector3(0, 2.1, 0), Color(1.0, 0.55, 0.22), 1.3, 7.0)
+func _plants(amount: int, texture: String, low: float, high: float, clear_x: float) -> void:
+    for i in amount:
+        var p := Vector3(rng.randf_range(-33, 33), 0, rng.randf_range(-33, 33))
+        if absf(p.x) > clear_x:
+            var h := rng.randf_range(low, high)
+            card(texture, p, h * 1.3, h, true)
+
+func _rocks(amount: int) -> void:
+    for i in amount:
+        var p := Vector3(rng.randf_range(-32, 32), 0.08, rng.randf_range(-32, 32))
+        var s := rng.randf_range(0.2, 0.8)
+        if absf(p.x) > 3.0:
+            ball("stone", Vector3(s, s * 0.6, s * rng.randf_range(0.7, 1.4)), p)
+
+func _log(pos: Vector3, yaw: float) -> void:
+    cyl("bark", 0.3, 0.34, 3.2, xf(pos + Vector3(0, 0.32, 0), yaw, Vector3(0, 0, 90)))
+    solid(pos + Vector3(0, 0.35, 0), Vector3(3.2, 0.7, 0.7), yaw)
+
+func _pot(pos: Vector3) -> void:
+    ball("clay", Vector3(0.7, 0.75, 0.7), pos + Vector3(0, 0.34, 0))
+    cyl("clay", 0.22, 0.16, 0.18, xf(pos + Vector3(0, 0.75, 0)))
 
 func _house(pos: Vector3, yaw: float, warm: bool) -> void:
-    var g := group(pos, yaw)
-    var wood := Color(0.27, 0.17, 0.1)
-    var dark := Color(0.09, 0.06, 0.04)
+    var t := xf(pos, yaw)
     for x in [-2.3, 0.0, 2.3]:
-        for z in [-1.7, 1.7]:
-            box(g, Vector3(0.25, 0.6, 0.25), Vector3(x, 0.3, z), dark)
-    box(g, Vector3(5.4, 0.2, 4.6), Vector3(0, 0.65, 0), dark)
-    box(g, Vector3(5, 2.4, 3.8), Vector3(0, 1.95, 0), wood)
-    for i in 11:
-        box(g, Vector3(0.06, 2.4, 0.04), Vector3(-2.4 + i * 0.48, 1.95, 1.92), dark)
-    var roof := PrismMesh.new()
-    roof.size = Vector3(5.0, 1.7, 6.0)
-    mesh(g, roof, Vector3(0, 3.95, 0), mat(Color(0.14, 0.08, 0.06)), Vector3(0, 90, 0))
-    box(g, Vector3(1.1, 1.8, 0.1), Vector3(0.5, 1.65, 1.95), dark)
-    for x in [-1.4, 1.8]:
-        var glass: Material = mat(Color(1.0, 0.55, 0.16), false, 1.6) if warm else mat(Color(0.02, 0.02, 0.03), false)
-        mesh(g, BoxMesh.new(), Vector3(x, 2.1, 1.96), glass).scale = Vector3(0.8, 0.75, 0.06)
-        box(g, Vector3(0.05, 0.8, 0.04), Vector3(x, 2.1, 2.01), dark)
-        box(g, Vector3(0.85, 0.05, 0.04), Vector3(x, 2.1, 2.01), dark)
+        for z in [-1.7, 1.7, 2.7]:
+            box("darkwood", Vector3(0.22, 0.7, 0.22), t * xf(Vector3(x, 0.35, z)))
+    box("darkwood", Vector3(5.4, 0.18, 5.4), t * xf(Vector3(0, 0.75, 0.55)))
+    box("wood", Vector3(5, 2.4, 3.8), t * xf(Vector3(0, 2.04, 0)))
+    for x in [-2.5, -0.9, 0.9, 2.5]:
+        box("darkwood", Vector3(0.14, 2.4, 0.08), t * xf(Vector3(x, 2.04, 1.93)))
+    gable("roof", Vector3(5.6, 1.9, 6.2), t * xf(Vector3(0, 4.18, 0), 90))
+    box("roof", Vector3(5.8, 0.1, 1.9), t * xf(Vector3(0, 3.1, 2.7), 0, Vector3(14, 0, 0)))
+    for x in [-2.6, 2.6]:
+        box("darkwood", Vector3(0.14, 2.2, 0.14), t * xf(Vector3(x, 1.95, 3.1)))
+    for x in [-2.0, -1.2, 1.2, 2.0]:
+        box("darkwood", Vector3(0.08, 0.8, 0.08), t * xf(Vector3(x, 1.25, 3.15)))
+    for x in [-1.75, 1.75]:
+        box("darkwood", Vector3(1.7, 0.08, 0.1), t * xf(Vector3(x, 1.68, 3.15)))
+    for i in 3:
+        box("wood", Vector3(1.3, 0.14, 0.35), t * xf(Vector3(0, 0.62 - i * 0.22, 3.45 + i * 0.3)))
+    box("black", Vector3(1.1, 1.9, 0.08), t * xf(Vector3(0, 1.8, 1.93)))
+    for x in [-1.7, 1.7]:
+        box("warm" if warm else "black", Vector3(0.85, 0.8, 0.06), t * xf(Vector3(x, 2.25, 1.94)))
+        box("darkwood", Vector3(0.07, 0.86, 0.05), t * xf(Vector3(x, 2.25, 1.99)))
+        box("darkwood", Vector3(0.9, 0.07, 0.05), t * xf(Vector3(x, 2.25, 1.99)))
+        box("wood", Vector3(0.45, 0.95, 0.06), t * xf(Vector3(x + signf(x) * 0.7, 2.25, 2.0), 0, Vector3(0, signf(x) * 25, 0)))
     if warm:
-        light(g, Vector3(0, 2.0, 2.8), Color(1.0, 0.5, 0.2), 0.9, 6.0)
+        lamp(t * Vector3(0, 2.4, 2.8), Color(1.4, 0.62, 0.2), 8.0)
+        box("warm", Vector3(0.18, 0.26, 0.18), t * xf(Vector3(1.0, 2.75, 2.9)))
     solid(pos + Vector3(0, 1.9, 0), Vector3(5.2, 3.8, 4.0), yaw)
 
 func _fence(from: Vector3, to: Vector3) -> void:
     var dir := to - from
-    var count := int(dir.length() / 0.8)
+    var count := maxi(int(dir.length() / 0.55), 1)
     var yaw := rad_to_deg(atan2(-dir.z, dir.x))
     for i in count + 1:
-        box(root, Vector3(0.12, rng.randf_range(0.8, 1.15), 0.12), from + dir * (float(i) / maxi(count, 1)) + Vector3(0, 0.5, 0), Color(0.22, 0.15, 0.09))
-    box(root, Vector3(dir.length(), 0.1, 0.07), from + dir * 0.5 + Vector3(0, 0.7, 0), Color(0.18, 0.12, 0.08), Vector3(0, yaw, 0))
+        box("wood", Vector3(0.11, 0.95, 0.07), xf(from + dir * (float(i) / count) + Vector3(0, rng.randf_range(0.36, 0.5), 0), yaw, Vector3(0, 0, rng.randf_range(-6, 6))))
+    for y in [0.35, 0.75]:
+        box("darkwood", Vector3(dir.length(), 0.08, 0.06), xf(from + dir * 0.5 + Vector3(0, y, 0), yaw))
     solid(from + dir * 0.5 + Vector3(0, 0.6, 0), Vector3(dir.length(), 1.2, 0.2), yaw)
 
 func _well(pos: Vector3) -> void:
-    var g := group(pos)
-    cyl(g, 1.0, 1.1, 0.9, Vector3(0, 0.45, 0), Color(0.3, 0.3, 0.29))
-    cyl(g, 0.75, 0.75, 0.05, Vector3(0, 0.92, 0), Color(0.01, 0.01, 0.015))
+    cyl("stone", 1.0, 1.1, 0.9, xf(pos + Vector3(0, 0.45, 0)))
+    cyl("black", 0.78, 0.78, 0.05, xf(pos + Vector3(0, 0.92, 0)))
     for x in [-0.9, 0.9]:
-        box(g, Vector3(0.14, 2.2, 0.14), Vector3(x, 1.1, 0), Color(0.2, 0.13, 0.08))
-    box(g, Vector3(2.2, 0.14, 0.9), Vector3(0, 2.25, 0), Color(0.12, 0.07, 0.05))
+        box("darkwood", Vector3(0.14, 2.3, 0.14), xf(pos + Vector3(x, 1.15, 0)))
+    gable("roof", Vector3(1.4, 0.6, 2.4), xf(pos + Vector3(0, 2.55, 0), 90))
     solid(pos + Vector3(0, 0.5, 0), Vector3(2, 1, 2))
+
+func _banyan(pos: Vector3) -> void:
+    cyl("bark", 0.8, 1.4, 6.0, xf(pos + Vector3(0, 3, 0)))
+    for i in 9:
+        var a := TAU * i / 9.0
+        cyl("bark", 0.08, 0.3, 2.4, xf(pos + Vector3(cos(a) * 1.4, 0.8, sin(a) * 1.4), -rad_to_deg(a), Vector3(0, 0, 32)))
+        cyl("bark", 0.04, 0.04, 4.0, xf(pos + Vector3(cos(a) * 2.6, 3.8, sin(a) * 2.6)))
+    for i in 34:
+        card("leaves", pos + Vector3(rng.randf_range(-4, 4), rng.randf_range(4.2, 7.0), rng.randf_range(-4, 4)), 3.6, 3.0)
+    solid(pos + Vector3(0, 2, 0), Vector3(2.4, 4, 2.4))
+
+func _gapura(pos: Vector3) -> void:
+    for x in [-3.0, 3.0]:
+        for i in 4:
+            box("stone", Vector3(1.3 - i * 0.2, 0.8, 1.3 - i * 0.2), xf(pos + Vector3(x, 0.4 + i * 0.8, 0)))
+        solid(pos + Vector3(x, 1.6, 0), Vector3(1.3, 3.2, 1.3))
 
 # ---------- map ----------
 func _village() -> Dictionary:
-    _base(Color(0.14, 0.16, 0.11), Color(0.02, 0.028, 0.06), Color(0.09, 0.12, 0.2), 0.022)
-    _grass(2200, Color(0.14, 0.2, 0.11))
-    box(root, Vector3(4.5, 0.04, 60), Vector3(0, 0.02, 0), Color(0.28, 0.22, 0.16))
-    box(root, Vector3(44, 0.04, 3.5), Vector3(0, 0.025, -8), Color(0.27, 0.21, 0.15))
+    _sky(Color(0.015, 0.02, 0.06), Color(0.09, 0.12, 0.21), Color(0.9, 0.92, 0.85), 0.028)
+    _ground("grass")
+    box("dirt", Vector3(4.6, 0.04, 68), xf(Vector3(0, 0.02, 0)))
+    box("dirt", Vector3(48, 0.04, 3.6), xf(Vector3(0, 0.025, -8)))
     var i := 0
-    for z in [14.0, 3.0, -17.0]:
-        _house(Vector3(-9, 0, z), 90, i % 2 == 0)
-        _house(Vector3(9, 0, z - 2), -90, i % 2 == 1)
+    for z in [14.0, 3.0, -18.0]:
+        _house(Vector3(-9.5, 0, z), 90, i % 2 == 0)
+        _house(Vector3(9.5, 0, z - 2), -90, i % 2 == 1)
+        for side in [-1.0, 1.0]:
+            _pot(Vector3(5.6 * side, 0, z + 3.0))
+            card("banana", Vector3(10.5 * side, 0, z + 4.8), 3.2, 3.0)
+            _fence(Vector3(4.2 * side, 0, z + 4.0), Vector3(4.2 * side, 0, z + 1.2))
         i += 1
-    _house(Vector3(-20, 0, -12), 0, true)
-    _house(Vector3(20, 0, -12), 0, false)
-    for z in [20.0, 8.0, -4.0, -20.0]:
-        _lantern(Vector3(2.8 if int(z) % 8 == 4 else -2.8, 0, z))
-    _fence(Vector3(-4, 0, 24), Vector3(-4, 0, 18))
-    _fence(Vector3(4, 0, 24), Vector3(4, 0, 18))
-    _fence(Vector3(-24, 0, 6), Vector3(-15, 0, 6))
+    _house(Vector3(-21, 0, -13), 0, true)
+    _house(Vector3(21, 0, -13), 0, false)
+    for z in [22.0, 9.0, -2.0, -14.0, -26.0]:
+        _lantern(Vector3(2.9 if int(z) % 2 == 0 else -2.9, 0, z))
+    _gapura(Vector3(0, 0, 20))
+    _fence(Vector3(-28, 0, 6), Vector3(-15, 0, 6))
+    _fence(Vector3(15, 0, 3), Vector3(28, 0, 3))
     _well(Vector3(15, 0, 8))
-    for n in 40:
-        var p := Vector3(rng.randf_range(15, 30) * (-1.0 if n % 2 == 0 else 1.0), 0, rng.randf_range(-30, 30))
-        if p.distance_to(Vector3(15, 0, 8)) > 3.0 and absf(p.z + 8.0) > 5.0 and absf(p.z + 12.0) > 4.0:
-            _tree(p)
-    return {"spawn": Vector3(0, 0.1, 24), "ghost": Vector3(0, 0, -22), "exit": Vector3(0, 0, -30),
+    _banyan(Vector3(-23, 0, 20))
+    for n in 70:
+        var p := Vector3(rng.randf_range(15, 31) * (-1.0 if n % 2 == 0 else 1.0), 0, rng.randf_range(-31, 31))
+        if p.distance_to(Vector3(15, 0, 8)) > 4.0 and p.distance_to(Vector3(-23, 0, 20)) > 6.0 and absf(p.z + 8.0) > 4.0 and absf(p.z + 12.0) > 5.0:
+            if n % 5 == 0:
+                _palm(p)
+            elif n % 5 == 1:
+                card("bamboo", p, 3.6, 6.0)
+            elif n % 5 == 2:
+                card("banana", p, 3.4, 3.2)
+            else:
+                _tree(p)
+    _log(Vector3(16, 0, 18), 30)
+    _rocks(70)
+    _plants(1500, "tuft", 0.25, 0.6, 2.8)
+    _plants(160, "leaves", 0.6, 1.2, 6.0)
+    return {"spawn": Vector3(0, 0.1, 27), "ghost": Vector3(0, 0, -22), "exit": Vector3(0, 0, -30), "kind": 0,
         "items": [Vector3(15, 0, 11), Vector3(-19, 0, -6), Vector3(20, 0, -5), Vector3(0, 0, -15), Vector3(-17, 0, 14)]}
 
 func _forest() -> Dictionary:
-    _base(Color(0.09, 0.13, 0.08), Color(0.015, 0.03, 0.028), Color(0.08, 0.14, 0.12), 0.05)
-    _grass(3500, Color(0.1, 0.22, 0.12))
-    var items := [Vector3(-22, 0, 14), Vector3(21, 0, 18), Vector3(-18, 0, -16), Vector3(23, 0, -12), Vector3(2, 0, -5)]
+    ambient = Color(0.09, 0.17, 0.2)
+    moonlight = Color(0.16, 0.3, 0.32)
+    _sky(Color(0.008, 0.025, 0.03), Color(0.07, 0.15, 0.15), Color(0.75, 0.95, 0.88), 0.052)
+    _ground("grass")
+    for z in range(-30, 31, 3):
+        box("dirt", Vector3(2.8, 0.04, 3.6), xf(Vector3(sin(z * 0.13) * 1.2, 0.02 + (z % 2) * 0.003, z), cos(z * 0.13) * 9.0))
+    var items := [Vector3(-22, 0, 14), Vector3(21, 0, 18), Vector3(-18, 0, -16), Vector3(23, 0, -12), Vector3(4, 0, -5)]
     var clear := items.duplicate()
-    clear.append_array([Vector3(0, 0, 26), Vector3(0, 0, -29)])
-    for x in range(-30, 31, 6):
-        for z in range(-30, 31, 6):
-            var p := Vector3(x + rng.randf_range(-2.2, 2.2), 0, z + rng.randf_range(-2.2, 2.2))
-            var open_spot := absf(p.x) > 2.5
+    clear.append_array([Vector3(0, 0, 27), Vector3(0, 0, -29), Vector3(-11, 0, 2), Vector3(12, 0, -20)])
+    for x in range(-30, 31, 5):
+        for z in range(-30, 31, 5):
+            var p := Vector3(x + rng.randf_range(-1.8, 1.8), 0, z + rng.randf_range(-1.8, 1.8))
+            var open_spot := absf(p.x) > 3.0
             for c in clear:
-                if p.distance_to(c) < 3.5:
+                if p.distance_to(c) < 4.0:
                     open_spot = false
             if open_spot:
-                if rng.randf() < 0.2:
-                    _dead_tree(p)
+                if rng.randf() < 0.18:
+                    card("bamboo", p, 3.4, 6.5)
+                    solid(p + Vector3(0, 1, 0), Vector3(0.8, 2, 0.8))
                 else:
                     _tree(p)
-    box(root, Vector3(2.4, 0.04, 58), Vector3(0, 0.02, -2), Color(0.2, 0.17, 0.12))
-    for i in 25:
-        var p := Vector3(rng.randf_range(-28, 28), 0.25, rng.randf_range(-28, 28))
-        ball(root, rng.randf_range(0.3, 0.9), p, mat(Color(0.2, 0.23, 0.2)))
+    _banyan(Vector3(12, 0, -20))
     _house(Vector3(-11, 0, 2), 90, true)
+    for i in 10:
+        _log(Vector3(rng.randf_range(6, 28) * (-1.0 if i % 2 == 0 else 1.0), 0, rng.randf_range(-24, 6)), rng.randf() * 180.0)
     for p in items:
-        _lantern(p + Vector3(1.4, 0, 0))
-    return {"spawn": Vector3(0, 0.1, 26), "ghost": Vector3(8, 0, -22), "exit": Vector3(0, 0, -29), "items": items}
+        _lantern(p + Vector3(1.5, 0, 0))
+    for z in [20.0, -20.0]:
+        _lantern(Vector3(-2.4, 0, z))
+    _rocks(130)
+    _plants(2200, "tuft", 0.3, 0.9, 2.0)
+    _plants(380, "leaves", 0.7, 1.5, 3.2)
+    return {"spawn": Vector3(0, 0.1, 27), "ghost": Vector3(8, 0, -24), "exit": Vector3(0, 0, -29), "kind": 1, "items": items}
 
 func _grave(pos: Vector3) -> void:
-    var g := group(pos, rng.randf_range(-12, 12))
-    var stone := Color(0.34, 0.35, 0.34)
-    box(g, Vector3(0.8, 0.2, 1.9), Vector3(0, 0.1, 0), Color(0.16, 0.11, 0.08))
-    box(g, Vector3(0.6, rng.randf_range(0.6, 1.0), 0.14), Vector3(0, 0.45, -0.9), stone, Vector3(rng.randf_range(-10, 10), 0, rng.randf_range(-8, 8)))
-    box(g, Vector3(0.25, 0.4, 0.12), Vector3(0, 0.25, 0.9), stone)
-    solid(pos + Vector3(0, 0.4, -0.9), Vector3(0.7, 0.8, 0.3))
+    var tilt := rng.randf_range(-9, 9)
+    var yaw := rng.randf_range(-10, 10)
+    box("dirt", Vector3(0.95, 0.22, 2.0), xf(pos + Vector3(0, 0.11, 0), yaw))
+    ball("dirt", Vector3(0.8, 0.4, 1.7), pos + Vector3(0, 0.2, 0))
+    box("stone", Vector3(0.6, rng.randf_range(0.7, 1.1), 0.16), xf(pos + Vector3(0, 0.45, -1.0), yaw, Vector3(0, 0, tilt)))
+    box("stone", Vector3(0.28, 0.45, 0.14), xf(pos + Vector3(0, 0.25, 1.0), yaw, Vector3(0, 0, -tilt)))
+    if rng.randf() < 0.2:
+        box("cloth", Vector3(0.68, 0.35, 0.22), xf(pos + Vector3(0, 0.65, -1.0), yaw, Vector3(0, 0, tilt)))
+    solid(pos + Vector3(0, 0.4, -1.0), Vector3(0.7, 0.8, 0.3))
+
+func _kamboja(pos: Vector3) -> void:
+    cyl("bark", 0.14, 0.34, 2.2, xf(pos + Vector3(0, 1.1, 0)))
+    for i in 5:
+        var a := TAU * i / 5.0 + rng.randf()
+        var tip := pos + Vector3(cos(a) * 1.2, 2.9, sin(a) * 1.2)
+        cyl("bark", 0.05, 0.13, 1.9, xf(pos + Vector3(cos(a) * 0.6, 2.5, sin(a) * 0.6), -rad_to_deg(a), Vector3(0, 0, -52)))
+        if rng.randf() < 0.75:
+            card("leaves", tip - Vector3(0, 0.4, 0), 1.5, 1.2)
+        for f in 3:
+            ball("cloth", Vector3.ONE * 0.11, tip + Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.2, 0.5), rng.randf_range(-0.5, 0.5)))
+    solid(pos + Vector3(0, 1.5, 0), Vector3(0.6, 3, 0.6))
 
 func _cemetery() -> Dictionary:
-    _base(Color(0.15, 0.13, 0.11), Color(0.045, 0.012, 0.025), Color(0.17, 0.07, 0.1), 0.032)
-    _grass(1400, Color(0.2, 0.19, 0.12))
-    box(root, Vector3(4, 0.04, 60), Vector3(0, 0.02, 0), Color(0.24, 0.21, 0.19))
+    ambient = Color(0.17, 0.12, 0.2)
+    moonlight = Color(0.34, 0.2, 0.28)
+    _sky(Color(0.035, 0.005, 0.02), Color(0.17, 0.065, 0.1), Color(1.0, 0.45, 0.35), 0.033)
+    _ground("dirt")
+    box("stone", Vector3(3.6, 0.05, 66), xf(Vector3(0, 0.02, 0)))
     for x in [-20, -15, -10, -5, 5, 10, 15, 20]:
-        for z in [-20, -13, -6, 8, 15]:
-            if rng.randf() < 0.85:
-                _grave(Vector3(x + rng.randf_range(-0.8, 0.8), 0, z + rng.randf_range(-0.8, 0.8)))
-    for i in 22:
+        for z in [-22, -17, -12, -7, 6, 11, 16]:
+            if rng.randf() < 0.9:
+                _grave(Vector3(x + rng.randf_range(-0.6, 0.6), 0, z + rng.randf_range(-0.6, 0.6)))
+    for i in 26:
         var side := -1.0 if i % 2 == 0 else 1.0
-        _dead_tree(Vector3(side * rng.randf_range(23, 30), 0, rng.randf_range(-30, 30)))
+        var p := Vector3(side * rng.randf_range(23, 30), 0, rng.randf_range(-30, 30))
+        if i % 3 == 0:
+            _tree(p)
+        else:
+            _kamboja(p)
+    for z in [-19.0, -3.0, 13.0]:
+        _kamboja(Vector3(-3.6, 0, z))
+        _kamboja(Vector3(3.6, 0, z + 6.0))
     for side in [-1.0, 1.0]:
-        _fence(Vector3(3.0 * side, 0, 22), Vector3(26.0 * side, 0, 22))
+        _fence(Vector3(3.5 * side, 0, 22), Vector3(30.0 * side, 0, 22))
+    _gapura(Vector3(0, 0, 22))
+    _banyan(Vector3(-25, 0, -24))
+    _banyan(Vector3(25, 0, 26))
     # Cungkup keramat di tengah
-    var g := group(Vector3(0, 0, 0))
     for x in [-3.0, 3.0]:
         for z in [-2.5, 2.5]:
-            box(g, Vector3(0.3, 3.0, 0.3), Vector3(x, 1.5, z), Color(0.2, 0.12, 0.08))
+            box("darkwood", Vector3(0.3, 3.0, 0.3), xf(Vector3(x, 1.5, z)))
             solid(Vector3(x, 1.5, z), Vector3(0.4, 3, 0.4))
-    var roof := PrismMesh.new()
-    roof.size = Vector3(7.2, 1.8, 6.2)
-    mesh(g, roof, Vector3(0, 3.9, 0), mat(Color(0.1, 0.06, 0.05)))
-    for z in [18.0, -10.0, -24.0]:
+    gable("roof", Vector3(7.4, 2.0, 6.4), xf(Vector3(0, 4.0, 0)))
+    box("cloth", Vector3(6.0, 0.5, 0.08), xf(Vector3(0, 2.75, -2.5)))
+    for z in [18.0, 2.5, -10.0, -25.0]:
         _lantern(Vector3(2.6, 0, z))
     _well(Vector3(-24, 0, 2))
-    return {"spawn": Vector3(0, 0.1, 28), "ghost": Vector3(0, 0, -24), "exit": Vector3(0, 0, -30),
-        "items": [Vector3(0, 0, 0), Vector3(-17.5, 0, -17), Vector3(17.5, 0, -17), Vector3(-17.5, 0, 12), Vector3(17.5, 0, 2)]}
+    _rocks(90)
+    _plants(900, "tuft", 0.2, 0.55, 2.4)
+    return {"spawn": Vector3(0, 0.1, 29), "ghost": Vector3(0, 0, -26), "exit": Vector3(0, 0, -30), "kind": 2,
+        "items": [Vector3(0, 0, 0), Vector3(-17.5, 0, -19.5), Vector3(17.5, 0, -19.5), Vector3(-17.5, 0, 13.5), Vector3(17.5, 0, 3)]}
 
 # ---------- objek misi ----------
+func _flat(color: Color) -> StandardMaterial3D:
+    var m := StandardMaterial3D.new()
+    m.albedo_color = color
+    m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    if color.a < 1.0:
+        m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        m.cull_mode = BaseMaterial3D.CULL_DISABLED
+    return m
+
+func _piece(parent: Node3D, shape: Mesh, pos: Vector3, color: Color, size: Vector3 = Vector3.ONE) -> void:
+    var item := MeshInstance3D.new()
+    item.mesh = shape
+    item.position = pos
+    item.scale = size
+    item.material_override = _flat(color)
+    parent.add_child(item)
+
 func offering(pos: Vector3) -> Node3D:
-    var g := group(pos)
-    cyl(g, 0.45, 0.3, 0.12, Vector3(0, 0.45, 0), Color(0.45, 0.3, 0.12))
-    cyl(g, 0.2, 0.28, 0.4, Vector3(0, 0.2, 0), Color(0.2, 0.13, 0.08))
+    var g := Node3D.new()
+    g.position = pos
+    root.add_child(g)
+    var bowl := CylinderMesh.new()
+    bowl.top_radius = 0.45
+    bowl.bottom_radius = 0.3
+    bowl.height = 0.12
+    _piece(g, bowl, Vector3(0, 0.45, 0), Color(0.3, 0.19, 0.07))
+    _piece(g, BoxMesh.new(), Vector3(0, 0.2, 0), Color(0.09, 0.05, 0.03), Vector3(0.35, 0.4, 0.35))
     for i in 7:
         var a := TAU * i / 7.0
-        var color := Color(0.9, 0.12, 0.15) if i % 2 == 0 else Color(0.95, 0.9, 0.75)
-        ball(g, 0.08, Vector3(cos(a) * 0.3, 0.55, sin(a) * 0.3), mat(color, false, 0.7))
-    cyl(g, 0.03, 0.03, 0.25, Vector3(0, 0.65, 0), Color(0.9, 0.85, 0.7))
-    mesh(g, SphereMesh.new(), Vector3(0, 0.83, 0), mat(Color(1.0, 0.6, 0.1), false, 3.0)).scale = Vector3(0.08, 0.14, 0.08)
-    light(g, Vector3(0, 1.1, 0), Color(1.0, 0.6, 0.2), 1.2, 4.5)
+        _piece(g, SphereMesh.new(), Vector3(cos(a) * 0.3, 0.55, sin(a) * 0.3), Color(0.8, 0.07, 0.1) if i % 2 == 0 else Color(0.85, 0.8, 0.62), Vector3.ONE * 0.13)
+    _piece(g, BoxMesh.new(), Vector3(0, 0.65, 0), Color(0.8, 0.75, 0.6), Vector3(0.05, 0.25, 0.05))
+    _piece(g, SphereMesh.new(), Vector3(0, 0.84, 0), Color(1.0, 0.75, 0.25), Vector3(0.09, 0.17, 0.09))
+    _piece(g, SphereMesh.new(), Vector3(0, 0.84, 0), Color(1.0, 0.45, 0.08, 0.16), Vector3.ONE * 0.6)
     return g
 
 func gate(pos: Vector3) -> Node3D:
-    var g := group(pos)
+    var g := Node3D.new()
+    g.position = pos
+    root.add_child(g)
     for x in [-1.8, 1.8]:
-        box(g, Vector3(0.7, 3.6, 0.7), Vector3(x, 1.8, 0), Color(0.3, 0.2, 0.17))
-        box(g, Vector3(0.9, 0.3, 0.9), Vector3(x, 3.7, 0), Color(0.2, 0.13, 0.11))
-    box(g, Vector3(4.6, 0.35, 0.5), Vector3(0, 4.0, 0), Color(0.2, 0.13, 0.11))
+        _piece(g, BoxMesh.new(), Vector3(x, 1.8, 0), Color(0.09, 0.06, 0.055), Vector3(0.7, 3.6, 0.7))
+    _piece(g, BoxMesh.new(), Vector3(0, 3.8, 0), Color(0.12, 0.08, 0.07), Vector3(4.6, 0.4, 0.6))
     return g
+
+func open_gate(g: Node3D) -> void:
+    _piece(g, QuadMesh.new(), Vector3(0, 1.8, 0), Color(0.15, 1.0, 0.5, 0.45), Vector3(2.9, 3.4, 1))

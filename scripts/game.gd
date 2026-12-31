@@ -34,7 +34,8 @@ func _ready() -> void:
     ghost = $Ghost
     player.global_position = data.get("pos", info["spawn"])
     player.set_yaw(float(data.get("yaw", 0.0)))
-    ghost.setup(player, info["ghost"], SaveManager.difficulty)
+    ghost.setup(player, info["ghost"], SaveManager.difficulty, info["kind"])
+    Engine.max_fps = 60
 
     var items: Array = info["items"]
     total = items.size()
@@ -45,6 +46,13 @@ func _ready() -> void:
 
     var layer := CanvasLayer.new()
     add_child(layer)
+    var film := ColorRect.new()
+    film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var film_material := ShaderMaterial.new()
+    film_material.shader = load("res://shaders/film.gdshader")
+    film.material = film_material
+    layer.add_child(film)
     hud = Hud.new()
     layer.add_child(hud)
     hud.move_changed.connect(player.set_move)
@@ -93,8 +101,7 @@ func interact() -> void:
     _save()
 
 func _open_gate() -> void:
-    builder.light(exit_gate, Vector3(0, 2.2, 0), Color(0.3, 1.0, 0.5), 3.0, 10.0)
-    builder.mesh(exit_gate, QuadMesh.new(), Vector3(0, 1.8, 0), builder.mat(Color(0.1, 0.55, 0.28), false, 1.5)).scale = Vector3(2.9, 3.4, 1)
+    builder.open_gate(exit_gate)
 
 func _objective() -> Vector3:
     if offerings.is_empty():
@@ -190,7 +197,32 @@ func _lose() -> void:
     scream.process_mode = Node.PROCESS_MODE_ALWAYS
     scream.play()
     SaveManager.clear_save()
+    _jumpscare()
+    await get_tree().create_timer(1.1).timeout
     _show_overlay("KAMU TERTANGKAP", "Jangan pernah berjalan sendirian...", [["COBA LAGI", _restart], ["KE MENU", _to_menu]])
+
+func _jumpscare() -> void:
+    get_tree().paused = true
+    hud.visible = false
+    var layer := CanvasLayer.new()
+    layer.layer = 25
+    layer.process_mode = Node.PROCESS_MODE_ALWAYS
+    add_child(layer)
+    var black := ColorRect.new()
+    black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    black.color = Color(0.03, 0, 0)
+    layer.add_child(black)
+    var face := TextureRect.new()
+    face.texture = ghost.texture
+    face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layer.add_child(face)
+    face.pivot_offset = get_viewport().get_visible_rect().size * Vector2(0.5, 0.25)
+    var tween := layer.create_tween()
+    tween.tween_property(face, "scale", Vector2(3.2, 3.2), 0.35).from(Vector2(0.8, 0.8))
+    for i in 6:
+        tween.tween_property(face, "position", Vector2(30 if i % 2 == 0 else -30, 0), 0.05)
 
 func _win() -> void:
     finished = true

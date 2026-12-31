@@ -30,7 +30,6 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.012, 0.016, 0.02, 1)
 textures/vram_compression/import_etc2_astc=true
-limits/opengl/max_lights_per_object=12
 
 [input]
 move_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":87),Object(InputEventKey,"physical_keycode":4194320)]}
@@ -40,3 +39,26 @@ move_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":68)
 interact={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":69)]}
 flashlight={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":70)]}
 sprint={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194325)]}
+
+[shader_globals]
+
+flash_pos={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+flash_dir={
+"type": "vec3",
+"value": Vector3(0, 0, -1)
+}
+flash_on={
+"type": "float",
+"value": 1.0
+}
+fog_color={
+"type": "vec3",
+"value": Vector3(0.01, 0.015, 0.03)
+}
+fog_density={
+"type": "float",
+"value": 0.03
+}

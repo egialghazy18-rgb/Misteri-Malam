@@ -8,7 +8,7 @@ const Audio := preload("res://scripts/audio.gd")
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var camera: Camera3D
-var flashlight: SpotLight3D
+var flash_on := true
 var mobile_move := Vector2.ZERO
 var mobile_running := false
 var yaw := 0.0
@@ -32,13 +32,6 @@ func _ready() -> void:
     camera.fov = 75
     add_child(camera)
     camera.current = true
-    flashlight = SpotLight3D.new()
-    flashlight.position = Vector3(0.15, -0.15, 0)
-    flashlight.light_color = Color(1.0, 0.95, 0.82)
-    flashlight.light_energy = 3.5
-    flashlight.spot_range = 22
-    flashlight.spot_angle = 34
-    camera.add_child(flashlight)
     step_sound = Audio.player(self, "step", -10.0)
 
 func set_yaw(value: float) -> void:
@@ -59,13 +52,19 @@ func look(delta: Vector2) -> void:
 
 func toggle_flashlight() -> void:
     if battery > 0.0:
-        flashlight.visible = not flashlight.visible
+        flash_on = not flash_on
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         look(event.relative * 0.65)
     if event.is_action_pressed("flashlight"):
         toggle_flashlight()
+
+func _process(_delta: float) -> void:
+    var t := camera.global_transform
+    RenderingServer.global_shader_parameter_set("flash_pos", t.origin)
+    RenderingServer.global_shader_parameter_set("flash_dir", -t.basis.z)
+    RenderingServer.global_shader_parameter_set("flash_on", 1.0 if flash_on else 0.0)
 
 func _physics_process(delta: float) -> void:
     if not is_on_floor():
@@ -88,10 +87,10 @@ func _physics_process(delta: float) -> void:
     move_and_slide()
 
     # Baterai turun saat nyala, terisi pelan saat mati.
-    if flashlight.visible:
+    if flash_on:
         battery = maxf(battery - delta / 150.0, 0.0)
         if battery <= 0.0:
-            flashlight.visible = false
+            flash_on = false
     else:
         battery = minf(battery + delta / 60.0, 1.0)
 
