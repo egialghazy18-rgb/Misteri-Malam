@@ -7,6 +7,7 @@ const MAPS := [
     {"name": "DESA TERBENGKALAI", "desc": "Sesajen Terakhir. Cari jejak Pak Karto."},
     {"name": "HUTAN LARANGAN", "desc": "Jangan Menengok. Cari penjaga hutan."},
     {"name": "KUBURAN TUA", "desc": "Nama yang Belum Mati. Bongkar rahasia makam."},
+    {"name": "RUMAH SAKIT", "desc": "Pasien Kamar Tujuh. Suster itu masih berjaga."},
 ]
 const DIFFICULTIES := ["MUDAH", "NORMAL", "SERAM"]
 

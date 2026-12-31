@@ -31,3 +31,24 @@ def scatter(name, colors, count, size, spread):
         d.line([pts[0], pts[2]], fill=tuple(int(v * 0.6) for v in c) + (255,), width=2)
     im.resize((256, 256), Image.LANCZOS).save(out + "/" + name + ".png")
 scatter("litter", [(104, 70, 34), (132, 94, 40), (76, 54, 30), (96, 86, 38), (60, 40, 26)], 260, 15, 235)
+
+def noise(k, seed):
+    r = np.random.default_rng(seed)
+    return np.array(Image.fromarray((r.random((k, k)) * 255).astype(np.uint8)).resize((256, 256), Image.BICUBIC)) / 255.0
+# keramik tua
+tile = np.ones((256, 256, 1)) * np.array([168, 176, 168]) * (0.72 + 0.4 * noise(12, 1) + 0.1 * noise(64, 2))[..., None]
+tile *= np.where(((x // 64 + y // 64) % 2 == 0), 1.0, 0.82)[..., None]
+tile[(x % 64 < 2) | (y % 64 < 2)] *= 0.45
+Image.fromarray(np.clip(tile, 0, 255).astype(np.uint8)).save(out + "/tile.png")
+# tembok kusam mengelupas
+wall = np.ones((256, 256, 3)) * np.array([186, 190, 172]) * (0.8 + 0.25 * noise(8, 3) + 0.08 * noise(90, 4))[..., None]
+peel = (noise(10, 5) * 0.7 + noise(40, 6) * 0.3) > 0.66
+wall[peel] *= np.array([0.66, 0.56, 0.45])
+wall *= (1.0 - 0.3 * np.clip(noise(16, 7) - 0.55, 0, 1) * 2.2)[..., None]
+Image.fromarray(np.clip(wall, 0, 255).astype(np.uint8)).save(out + "/plaster.png")
+# bercak darah
+d = np.hypot(x - 128, y - 128) / 128
+blob = (noise(14, 8) * 0.55 + noise(40, 9) * 0.45) - d * 0.75
+alpha = np.where(blob > 0.12, 255, 0).astype(np.uint8)
+col = np.ones((256, 256, 3)) * np.array([78, 6, 8]) * (0.6 + 0.8 * noise(20, 10))[..., None]
+Image.fromarray(np.dstack([np.clip(col, 0, 255).astype(np.uint8), alpha]), "RGBA").save(out + "/blood.png")

@@ -4,7 +4,7 @@ extends RefCounted
 const RATE := 22050
 
 static func make(kind: String) -> AudioStreamWAV:
-    var seconds: float = {"drone": 6.0, "beat": 0.45, "chime": 0.8, "scream": 1.1, "step": 0.12, "cry": 2.6, "static": 0.7, "knock": 0.9, "whisper": 1.4, "bell0": 1.2, "bell1": 1.2, "bell2": 1.2}[kind]
+    var seconds: float = {"drone": 6.0, "beat": 0.45, "chime": 0.8, "scream": 1.1, "step": 0.12, "cry": 2.6, "static": 0.7, "knock": 0.9, "whisper": 1.4, "bell0": 1.2, "bell1": 1.2, "bell2": 1.2, "sting": 1.5}[kind]
     var count := int(RATE * seconds)
     var data := PackedByteArray()
     data.resize(count * 2)
@@ -33,6 +33,14 @@ static func make(kind: String) -> AudioStreamWAV:
             v = sin(TAU * f * t) * absf(sin(PI * t / 0.65)) * (1.0 - t / seconds) * 0.3
         elif kind == "static":
             v = randf_range(-0.18, 0.18) * (1.0 if fmod(t, 0.11) < 0.07 else 0.3)
+        elif kind == "sting":
+            # Jeritan sumbang + dentuman rendah untuk jumpscare.
+            var bend := 1.0 + 0.04 * sin(TAU * 13.0 * t) - 0.12 * t
+            var shriek := 0.0
+            for f in [830.0, 881.0, 1245.0, 1661.0]:
+                shriek += signf(sin(TAU * f * bend * t)) * 0.17
+            var boom := sin(TAU * (48.0 - 12.0 * t) * t) * exp(-t * 3.0)
+            v = (shriek + randf_range(-0.45, 0.45)) * minf(t * 60.0, 1.0) * (1.0 - t / seconds) + boom
         elif kind == "knock":
             v = sin(TAU * 90.0 * t) * exp(-fmod(t, 0.3) * 30.0) * 0.7
         elif kind == "whisper":

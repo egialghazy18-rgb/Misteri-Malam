@@ -119,7 +119,9 @@ def hair(count, length, face_open, lift=0.0, strays=True):
 
 # ---------- kepala ----------
 SKIN = V(0.60, 0.63, 0.60)
+GAPE = 1.0
 def head_part(skin=SKIN, gape=1.0):
+    gape *= GAPE
     eyes = [V(-0.052, 0.022, -0.105), V(0.052, 0.022, -0.105)]
     mouth = V(0, -0.098 - 0.02 * gape, -0.112)
     def field(p):
@@ -460,11 +462,26 @@ if __name__ == "__main__":
              ("merangkak", crawler, ((1.1, 1.05, -2.1), (0, 0.45, -0.05), 40), (0, 0.58, -0.6)),
              ("pocong", pocong, ((0.5, 1.3, -3.0), (0, 1.05, 0), 40), (0, 1.76, -0.02))]
     for name, fn, cam, hp in specs:
+        state = R.bit_generator.state
         parts = fn()
         save(f"{root}/assets/models/{name}.ghost", parts)
         print(name, sum(len(p[3][3]) for p in parts), "segitiga")
-        face = render(parts, (hp[0] + 0.05, hp[1] - 0.1, hp[2] - 0.68), (hp[0], hp[1] - 0.04, hp[2]), (640, 800), 40, bg=False, pose_head=0.16)
+        def closeup(p):
+            return render(p, (hp[0] + 0.05, hp[1] - 0.1, hp[2] - 0.68), (hp[0], hp[1] - 0.04, hp[2]), (640, 800), 40, bg=False, pose_head=0.16)
+        face = closeup(parts)
         face.save(f"{root}/assets/ghosts/{name}.png")
+        # bingkai kedua: mulut menganga lebih lebar (untuk jumpscare)
+        after = R.bit_generator.state
+        R.bit_generator.state = state
+        GAPE = 1.35 if name == "pocong" else 1.75
+        closeup(fn()).save(f"{root}/assets/ghosts/{name}_2.png")
+        GAPE = 1.0
+        R.bit_generator.state = after
+        # cakar
+        tone = {"kunti": SKIN, "merangkak": V(0.56, 0.55, 0.52), "pocong": V(0.34, 0.37, 0.27)}[name]
+        claw = merge(limb([(0, -0.5, 0), (0, 0, 0)], [0.05, 0.022], tone, 0.007),
+                     hand((0, 0.01, 0), (0, 1, -0.12), (1, 0, 0), tone, 0.24))
+        render([("body", "", (0, 0, 0), claw)], (0, -0.02, -0.82), (0, 0.01, 0), (640, 640), 40, bg=False).save(f"{root}/assets/ghosts/{name}_hand.png")
         if preview:
             full = render(parts, *cam, (480, 640), pose_head=0.16) if False else render(parts, cam[0], cam[1], (480, 640), cam[2], pose_head=0.16)
             sheet = Image.new("RGB", (960, 640), (8, 10, 16))

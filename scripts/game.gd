@@ -7,7 +7,8 @@ const UI := preload("res://scripts/ui.gd")
 const Story := preload("res://scripts/story.gd")
 const SettingsUI := preload("res://scripts/settings_ui.gd")
 const Reader := preload("res://scripts/reader_ui.gd")
-const PREVIEWS := ["desa", "hutan", "kuburan"]
+const PREVIEWS := ["desa", "hutan", "kuburan", "rumahsakit"]
+const Jumpscare := preload("res://scripts/jumpscare.gd")
 
 var player: CharacterBody3D
 var ghost: CharacterBody3D
@@ -50,7 +51,7 @@ func _ready() -> void:
     ghost = $Ghost
     player.global_position = data.get("pos", info["spawn"])
     player.set_yaw(float(data.get("yaw", 0.0)))
-    ghost.setup(player, info["ghost"], SaveManager.difficulty, info["kind"])
+    ghost.setup(player, info["ghost"], SaveManager.difficulty, info["kind"], builder)
     exit_gate = builder.gate(info["exit"])
 
     var layer := CanvasLayer.new()
@@ -75,7 +76,7 @@ func _ready() -> void:
     ghost.caught.connect(_hurt)
 
     Audio.player(self, "drone", -8.0).play()
-    for kind in ["beat", "chime", "scream", "cry", "static", "knock", "whisper", "bell0", "bell1", "bell2"]:
+    for kind in ["beat", "chime", "scream", "cry", "static", "knock", "whisper", "bell0", "bell1", "bell2", "sting"]:
         sounds[kind] = Audio.player(self, kind, -5.0)
         sounds[kind].process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -135,9 +136,15 @@ func advance() -> void:
 
 func _near_target() -> Dictionary:
     for target in _active_targets():
-        if player.global_position.distance_to(target["pos"]) < 2.6:
+        if player.global_position.distance_to(target["pos"]) < 2.6 and _reachable(target["pos"]):
             return target
     return {}
+
+# Benda tidak bisa diambil menembus dinding.
+func _reachable(pos: Vector3) -> bool:
+    var from := player.global_position + Vector3(0, 1.2, 0)
+    var query := PhysicsRayQueryParameters3D.create(from, pos + Vector3(0, 0.9, 0), 2)
+    return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 func interact() -> void:
     var target := _near_target()
@@ -501,45 +508,23 @@ func _hurt() -> void:
         health = 0.0
         _lose("KAMU TERTANGKAP", "Jangan pernah berjalan sendirian...")
         return
-    sounds["scream"].play()
     ghost.retreat()
     hud.show_message("KAMU DICAKAR! Menjauh!")
-    _jumpscare(0.35 + randf() * 0.3, false)
+    _jumpscare(false)
 
-func _jumpscare(duration: float, keep: bool) -> void:
-    var layer := CanvasLayer.new()
-    layer.layer = 25
-    layer.process_mode = Node.PROCESS_MODE_ALWAYS
-    add_child(layer)
-    var black := ColorRect.new()
-    black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    black.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    black.color = Color(0.12, 0, 0, 0.85)
-    layer.add_child(black)
-    var face := TextureRect.new()
-    face.texture = ghost.texture
-    face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    layer.add_child(face)
-    face.pivot_offset = get_viewport().get_visible_rect().size * Vector2(0.5, 0.42)
-    var tween := layer.create_tween()
-    tween.tween_property(face, "scale", Vector2(1.9, 1.9), duration).from(Vector2(0.75, 0.75))
-    for i in 4:
-        tween.tween_property(face, "position", Vector2(34 if i % 2 == 0 else -34, 0), 0.05)
-    if not keep:
-        tween.tween_callback(layer.queue_free)
+func _jumpscare(keep: bool) -> void:
+    var scare := Jumpscare.new()
+    add_child(scare)
+    scare.start(["kunti", "merangkak", "pocong"][ghost.kind], keep, sounds["sting"])
 
 func _lose(title: String, text: String) -> void:
     if finished:
         return
     finished = true
-    sounds["scream"].play()
     get_tree().paused = true
     hud.visible = false
-    _jumpscare(0.35, true)
-    await get_tree().create_timer(1.1).timeout
+    _jumpscare(true)
+    await get_tree().create_timer(1.6).timeout
     _show_overlay(title, text, [["DARI CHECKPOINT", _reload], ["KE MENU", _to_menu]])
 
 func _win() -> void:
@@ -554,7 +539,7 @@ func _win() -> void:
 func _complete() -> void:
     var buttons: Array = []
     var reward := "Rahasia besar terbongkar. Semua cerita tamat!"
-    if SaveManager.map_id < 2:
+    if SaveManager.map_id < SaveManager.MAPS.size() - 1:
         reward = "Map baru terbuka: %s" % SaveManager.MAPS[SaveManager.map_id + 1]["name"]
         buttons.append(["MAP BERIKUTNYA", _next_map])
     buttons.append(["KE MENU", _to_menu])

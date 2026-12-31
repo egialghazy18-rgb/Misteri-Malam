@@ -18,6 +18,13 @@ const SOLIDS := {
     "bark": ["bark", Color(1, 1, 1), 0.7, 0.0],
     "cloth": ["cloth", Color(0.85, 0.85, 0.8), 0.9, 0.0],
     "clay": ["dirt", Color(1.0, 0.6, 0.45), 1.2, 0.0],
+    "tile": ["tile", Color(0.8, 0.85, 0.82), 0.5, 0.0],
+    "plaster": ["plaster", Color(0.82, 0.86, 0.8), 0.35, 0.0],
+    "ceiling": ["plaster", Color(0.4, 0.42, 0.4), 0.35, 0.0],
+    "metal": ["stone", Color(0.7, 0.78, 0.85), 1.4, 0.0],
+    "green": ["cloth", Color(0.3, 0.55, 0.48), 1.0, 0.0],
+    "red": ["cloth", Color(0.55, 0.05, 0.06), 1.0, 0.0],
+    "neon": ["cloth", Color(0.7, 1.0, 0.88), 1.0, 0.75],
     "weave": ["weave", Color(0.95, 0.9, 0.85), 0.8, 0.0],
     "warm": ["cloth", Color(1.0, 0.55, 0.15), 1.0, 1.0],
     "black": ["bark", Color(0.12, 0.12, 0.14), 1.0, 0.0],
@@ -30,6 +37,10 @@ var lamps: Array = []
 var primitives := {}
 var doors: Array = []
 var blocks: Array = []
+var nav := AStarGrid2D.new()
+var indoor := Rect2()
+const CELL := 0.5
+const EDGE := 34.0
 var ambient := Color(0.11, 0.15, 0.27)
 var moonlight := Color(0.2, 0.27, 0.42)
 
@@ -42,10 +53,13 @@ func build(parent: Node3D, map_id: int) -> Dictionary:
             info = _forest()
         2:
             info = _cemetery()
+        3:
+            info = _hospital()
         _:
             info = _village()
     _dress(map_id, info)
     _finalize()
+    _build_nav()
     return info
 
 # ---------- geometri ----------
@@ -206,8 +220,8 @@ func _finalize() -> void:
         root.add_child(instance)
     parts.clear()
 
-func solid(pos: Vector3, size: Vector3, yaw: float = 0.0) -> void:
-    if size.x < 20.0 and size.z < 20.0:
+func solid(pos: Vector3, size: Vector3, yaw: float = 0.0, wall: bool = false) -> void:
+    if size.x < 60.0 and size.z < 60.0:
         blocks.append([pos, size, yaw])
     var body := StaticBody3D.new()
     var col := CollisionShape3D.new()
@@ -215,6 +229,7 @@ func solid(pos: Vector3, size: Vector3, yaw: float = 0.0) -> void:
     shape.size = size
     col.shape = shape
     body.add_child(col)
+    body.collision_layer = 3 if wall else 1
     body.position = pos
     body.rotation_degrees.y = yaw
     root.add_child(body)
@@ -288,7 +303,7 @@ func _palm(pos: Vector3) -> void:
 func _plants(amount: int, texture: String, low: float, high: float, clear_x: float) -> void:
     for i in int(amount * SaveManager.density):
         var p := Vector3(rng.randf_range(-33, 33), 0, rng.randf_range(-33, 33))
-        if absf(p.x) > clear_x:
+        if absf(p.x) > clear_x and not indoor.has_point(Vector2(p.x, p.z)):
             var h := rng.randf_range(low, high)
             card(texture, p, h * 1.3, h, true)
 
@@ -296,7 +311,7 @@ func _rocks(amount: int) -> void:
     for i in int(amount * SaveManager.density):
         var p := Vector3(rng.randf_range(-32, 32), 0.08, rng.randf_range(-32, 32))
         var s := rng.randf_range(0.2, 0.8)
-        if absf(p.x) > 3.0:
+        if absf(p.x) > 3.0 and not indoor.has_point(Vector2(p.x, p.z)):
             ball("stone", Vector3(s, s * 0.6, s * rng.randf_range(0.7, 1.4)), p)
 
 func _log(pos: Vector3, yaw: float) -> void:
@@ -309,7 +324,7 @@ func _pot(pos: Vector3) -> void:
 
 func _wall(t: Transform3D, material: String, size: Vector3, pos: Vector3, yaw: float) -> void:
     box(material, size, t * xf(pos))
-    solid(t * pos, size, yaw)
+    solid(t * pos, size, yaw, true)
 
 func _house(pos: Vector3, yaw: float, warm: bool) -> void:
     var t := xf(pos, yaw)
@@ -375,6 +390,7 @@ func _door(at: Transform3D) -> void:
     col.shape = shape
     col.position = Vector3(0.63, 0, 0)
     body.add_child(col)
+    body.collision_layer = 3
     hinge.add_child(body)
     doors.append({"node": hinge, "center": at * Vector3(0.63, 0, 0), "closed": hinge.rotation.y, "open": false})
 
@@ -846,6 +862,8 @@ func _dress(map_id: int, info: Dictionary) -> void:
             var p := Vector3(-29 + ix * step + rng.randf_range(-1.2, 1.2), 0, -29 + iz * step + rng.randf_range(-1.2, 1.2))
             if absf(p.x) > 32.0 or absf(p.z) > 32.0:
                 continue
+            if indoor.has_point(Vector2(p.x, p.z)):
+                continue
             var road := absf(p.x) < 3.4
             if map_id == 0:
                 road = road or (absf(p.z + 8.0) < 2.6 and absf(p.x) < 25.0)
@@ -873,6 +891,13 @@ func _dress(map_id: int, info: Dictionary) -> void:
                         3: card("bamboo", p, 2.6, rng.randf_range(3.5, 5.5))
                         4: card("banana", p, 1.8, 1.4)
                         _: _bush(p)
+                3:
+                    match pick:
+                        0: _dead_tree(p)
+                        1: _boulders(p)
+                        2: _crates(p)
+                        3: _barrels(p)
+                        _: _bush(p)
                 _:
                     match pick:
                         0, 1: _old_grave(p)
@@ -880,6 +905,336 @@ func _dress(map_id: int, info: Dictionary) -> void:
                         3: _boulders(p)
                         4: _stump(p)
                         _: _bush(p)
+
+# ---------- navigasi hantu ----------
+# Petak 0.5 m: semua benda padat dihindari, pintu dianggap bisa dilewati.
+func _build_nav() -> void:
+    var cells := int(EDGE * 2.0 / CELL) + 1
+    nav.region = Rect2i(0, 0, cells, cells)
+    nav.cell_size = Vector2(CELL, CELL)
+    nav.offset = Vector2(-EDGE, -EDGE)
+    nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+    nav.update()
+    for b in blocks:
+        var pos: Vector3 = b[0]
+        var size: Vector3 = b[1]
+        var yaw: float = deg_to_rad(b[2])
+        if pos.y - size.y * 0.5 > 1.6:
+            continue
+        var half := Vector2(size.x, size.z) * 0.5 + Vector2(0.2, 0.2)
+        var reach := half.length()
+        var low := cell_of(pos - Vector3(reach, 0, reach))
+        var high := cell_of(pos + Vector3(reach, 0, reach))
+        for x in range(low.x, high.x + 1):
+            for y in range(low.y, high.y + 1):
+                var d := (point_of(Vector2i(x, y)) - pos).rotated(Vector3.UP, -yaw)
+                if absf(d.x) <= half.x and absf(d.z) <= half.y:
+                    nav.set_point_solid(Vector2i(x, y), true)
+
+func cell_of(p: Vector3) -> Vector2i:
+    var last := int(EDGE * 2.0 / CELL)
+    return Vector2i(clampi(roundi((p.x + EDGE) / CELL), 0, last), clampi(roundi((p.z + EDGE) / CELL), 0, last))
+
+func point_of(c: Vector2i) -> Vector3:
+    return Vector3(c.x * CELL - EDGE, 0, c.y * CELL - EDGE)
+
+func blocked(p: Vector3) -> bool:
+    return nav.is_point_solid(cell_of(p))
+
+func free_cell(p: Vector3) -> Vector2i:
+    var c := cell_of(p)
+    for radius in 14:
+        for x in range(-radius, radius + 1):
+            for y in range(-radius, radius + 1):
+                var n := c + Vector2i(x, y)
+                if nav.is_in_boundsv(n) and not nav.is_point_solid(n):
+                    return n
+    return c
+
+func path(from: Vector3, to: Vector3) -> PackedVector2Array:
+    return nav.get_point_path(free_cell(from), free_cell(to))
+
+# Garis lurus bebas halangan?
+func clear_line(from: Vector3, to: Vector3) -> bool:
+    var count := int(from.distance_to(to) / (CELL * 0.6)) + 1
+    for i in count + 1:
+        if blocked(from.lerp(to, float(i) / count)):
+            return false
+    return true
+
+# Hantu mendorong pintu yang menghalanginya.
+func push_door(from: Vector3) -> bool:
+    var door := door_near(from)
+    if door.is_empty() or door["open"]:
+        return false
+    _swing(door, true)
+    return true
+
+# ---------- rumah sakit ----------
+const HEIGHT := 3.2
+
+func _sign(text: String, pos: Vector3, yaw: float, color: Color = Color(0.75, 0.95, 0.88)) -> void:
+    var label := Label3D.new()
+    label.text = text
+    label.font_size = 56
+    label.pixel_size = 0.0045
+    label.outline_size = 10
+    label.modulate = color
+    label.position = pos
+    label.rotation_degrees.y = yaw
+    root.add_child(label)
+
+# Dinding lurus searah sumbu; gaps = posisi tengah tiap pintu di sepanjang dinding.
+func _hwall(from: Vector2, to: Vector2, gaps: Array = []) -> void:
+    var along_x := absf(to.x - from.x) > absf(to.y - from.y)
+    var start := from.x if along_x else from.y
+    var stop := to.x if along_x else to.y
+    var line := from.y if along_x else from.x
+    var cuts: Array = gaps.duplicate()
+    cuts.sort()
+    cuts.append(stop + 0.7)
+    var cursor := start
+    for cut in cuts:
+        var finish := minf(cut - 0.7, stop)
+        while finish - cursor > 0.05:
+            var length := minf(finish - cursor, 8.0)
+            var middle := cursor + length * 0.5
+            var size := Vector3(length, HEIGHT, 0.2) if along_x else Vector3(0.2, HEIGHT, length)
+            var pos := Vector3(middle, HEIGHT * 0.5, line) if along_x else Vector3(line, HEIGHT * 0.5, middle)
+            box("plaster", size, xf(pos))
+            var trim := Vector3(length, 0.9, 0.23) if along_x else Vector3(0.23, 0.9, length)
+            box("green", trim, xf(Vector3(pos.x, 0.45, pos.z)))
+            solid(pos, size, 0.0, true)
+            cursor += length
+        cursor = cut + 0.7
+    for gap in gaps:
+        var top := Vector3(gap, 2.65, line) if along_x else Vector3(line, 2.65, gap)
+        box("plaster", Vector3(1.4, 1.1, 0.2) if along_x else Vector3(0.2, 1.1, 1.4), xf(top))
+        if along_x:
+            _door(xf(Vector3(gap - 0.63, 1.05, line)))
+        else:
+            _door(xf(Vector3(line, 1.05, gap + 0.63), 90))
+
+func _ceiling_lamp(pos: Vector3, color: Color = Color(0.55, 0.85, 0.72), reach: float = 8.0) -> void:
+    box("neon", Vector3(1.2, 0.07, 0.22), xf(Vector3(pos.x, HEIGHT - 0.06, pos.z)))
+    lamp(Vector3(pos.x, HEIGHT - 0.5, pos.z), color, reach)
+
+func _bed(p: Vector3, yaw: float, covered: bool = false) -> void:
+    var t := xf(p, yaw)
+    for x in [-0.42, 0.42]:
+        for z in [-0.9, 0.9]:
+            cyl("metal", 0.035, 0.035, 0.6, t * xf(Vector3(x, 0.3, z)))
+    box("metal", Vector3(0.95, 0.08, 1.95), t * xf(Vector3(0, 0.6, 0)))
+    box("cloth", Vector3(0.88, 0.16, 1.88), t * xf(Vector3(0, 0.72, 0)))
+    box("metal", Vector3(0.95, 0.6, 0.06), t * xf(Vector3(0, 0.9, -0.98)))
+    box("cloth", Vector3(0.55, 0.12, 0.35), t * xf(Vector3(0, 0.86, -0.68)))
+    if covered:
+        cyl("cloth", 0.2, 0.26, 1.35, t * xf(Vector3(0, 0.9, 0.15), 0, Vector3(90, 0, 0)))
+        ball("cloth", Vector3(0.3, 0.3, 0.34), t * Vector3(0, 0.94, -0.68))
+        box("red", Vector3(0.22, 0.02, 0.4), t * xf(Vector3(0.05, 1.14, -0.05), 20))
+    else:
+        box("green", Vector3(0.9, 0.08, 1.1), t * xf(Vector3(0, 0.83, 0.35), rng.randf_range(-7, 7)))
+    solid(p + Vector3(0, 0.45, 0), Vector3(0.95, 0.9, 1.95), yaw)
+
+func _iv(p: Vector3) -> void:
+    cyl("metal", 0.02, 0.02, 1.8, xf(p + Vector3(0, 0.9, 0)))
+    box("metal", Vector3(0.4, 0.03, 0.03), xf(p + Vector3(0, 1.8, 0)))
+    box("red", Vector3(0.12, 0.2, 0.06), xf(p + Vector3(0.18, 1.66, 0)))
+    box("metal", Vector3(0.4, 0.05, 0.4), xf(p + Vector3(0, 0.03, 0)))
+
+func _wheelchair(p: Vector3, yaw: float) -> void:
+    var t := xf(p, yaw)
+    box("black", Vector3(0.5, 0.06, 0.5), t * xf(Vector3(0, 0.5, 0)))
+    box("black", Vector3(0.5, 0.55, 0.06), t * xf(Vector3(0, 0.82, -0.26)))
+    for x in [-0.3, 0.3]:
+        cyl("metal", 0.3, 0.3, 0.05, t * xf(Vector3(x, 0.32, -0.05), 0, Vector3(0, 0, 90)))
+        cyl("black", 0.22, 0.22, 0.06, t * xf(Vector3(x, 0.32, -0.05), 0, Vector3(0, 0, 90)))
+        box("metal", Vector3(0.05, 0.05, 0.5), t * xf(Vector3(x * 0.85, 0.72, 0)))
+
+func _cabinet(p: Vector3, yaw: float) -> void:
+    var t := xf(p, yaw)
+    box("metal", Vector3(1.4, 2.0, 0.45), t * xf(Vector3(0, 1.0, 0)))
+    for y in [0.7, 1.15, 1.6]:
+        box("black", Vector3(1.28, 0.36, 0.02), t * xf(Vector3(0, y, 0.23)))
+        for i in 6:
+            cyl("green" if (i + int(y * 10)) % 3 == 0 else ("red" if i % 3 == 1 else "cloth"), 0.05, 0.06, 0.2, t * xf(Vector3(-0.5 + i * 0.2, y - 0.08, 0.27)))
+    solid(p + Vector3(0, 1.0, 0), Vector3(1.4, 2.0, 0.45), yaw)
+
+func _bench(p: Vector3, yaw: float) -> void:
+    var t := xf(p, yaw)
+    for i in 4:
+        box("wood", Vector3(0.55, 0.07, 0.5), t * xf(Vector3(-0.9 + i * 0.6, 0.45, 0)))
+        box("wood", Vector3(0.55, 0.4, 0.06), t * xf(Vector3(-0.9 + i * 0.6, 0.8, -0.25)))
+    for x in [-1.1, 1.1]:
+        box("metal", Vector3(0.07, 0.45, 0.45), t * xf(Vector3(x, 0.22, 0)))
+    solid(p + Vector3(0, 0.4, 0), Vector3(2.4, 0.8, 0.6), yaw)
+
+func _table(p: Vector3, yaw: float, w: float = 1.6) -> void:
+    var t := xf(p, yaw)
+    box("wood", Vector3(w, 0.08, 0.8), t * xf(Vector3(0, 0.8, 0)))
+    for x in [-0.45, 0.45]:
+        box("darkwood", Vector3(0.1, 0.78, 0.7), t * xf(Vector3(w * x, 0.39, 0)))
+    for i in 4:
+        box("cloth", Vector3(0.24, 0.01, 0.32), t * xf(Vector3(-w * 0.3 + i * w * 0.2, 0.846 + i * 0.002, rng.randf_range(-0.15, 0.15)), rng.randf_range(-30, 30)))
+    solid(p + Vector3(0, 0.42, 0), Vector3(w, 0.84, 0.8), yaw)
+
+func _operating(p: Vector3) -> void:
+    cyl("metal", 0.12, 0.3, 0.8, xf(p + Vector3(0, 0.4, 0)))
+    box("metal", Vector3(0.8, 0.1, 2.0), xf(p + Vector3(0, 0.85, 0)))
+    box("green", Vector3(0.78, 0.06, 1.3), xf(p + Vector3(0, 0.93, 0.3)))
+    box("red", Vector3(0.4, 0.015, 0.5), xf(p + Vector3(0.1, 0.97, -0.2), 30))
+    cyl("metal", 0.04, 0.04, 0.9, xf(p + Vector3(0, HEIGHT - 0.45, 0)))
+    cyl("metal", 0.2, 0.55, 0.25, xf(p + Vector3(0, HEIGHT - 1.0, 0)))
+    for i in 5:
+        var a := TAU * i / 5.0
+        ball("neon", Vector3(0.16, 0.05, 0.16), p + Vector3(cos(a) * 0.28, HEIGHT - 1.14, sin(a) * 0.28))
+    lamp(p + Vector3(0, 1.9, 0), Color(1.1, 1.15, 1.0), 4.5)
+    _table(p + Vector3(1.8, 0, 0.3), 90, 1.0)
+    solid(p + Vector3(0, 0.5, 0), Vector3(0.85, 1.0, 2.0))
+
+func _morgue_wall(p: Vector3) -> void:
+    box("metal", Vector3(0.6, 2.4, 5.4), xf(p + Vector3(0, 1.2, 0)))
+    for i in 5:
+        for j in 3:
+            var at := p + Vector3(-0.32, 0.45 + j * 0.72, -2.1 + i * 1.05)
+            if i == 2 and j == 1:
+                box("black", Vector3(0.05, 0.62, 0.9), xf(at))
+                box("metal", Vector3(1.2, 0.07, 0.7), xf(at + Vector3(-0.55, -0.22, 0)))
+                cyl("cloth", 0.16, 0.19, 0.95, xf(at + Vector3(-0.55, -0.02, 0), 0, Vector3(0, 0, 90)))
+            else:
+                box("metal", Vector3(0.05, 0.62, 0.9), xf(at))
+                box("black", Vector3(0.05, 0.05, 0.3), xf(at + Vector3(-0.04, 0, 0)))
+    solid(p + Vector3(0, 1.2, 0), Vector3(0.6, 2.4, 5.4))
+
+func _ambulance(p: Vector3) -> void:
+    box("cloth", Vector3(2.2, 1.7, 3.4), xf(p + Vector3(0, 1.45, -0.4)))
+    box("cloth", Vector3(2.1, 1.1, 1.3), xf(p + Vector3(0, 1.15, 1.95)))
+    box("black", Vector3(1.9, 0.5, 0.05), xf(p + Vector3(0, 1.45, 2.61)))
+    for x in [-1.12, 1.12]:
+        box("red", Vector3(0.03, 0.22, 3.4), xf(p + Vector3(x, 1.25, -0.4)))
+        box("red", Vector3(0.04, 0.7, 0.22), xf(p + Vector3(x, 1.75, -0.4)))
+        box("red", Vector3(0.04, 0.22, 0.7), xf(p + Vector3(x, 1.75, -0.4)))
+        for z in [-1.4, 1.7]:
+            cyl("black", 0.45, 0.45, 0.3, xf(p + Vector3(x * 0.95, 0.45, z), 0, Vector3(0, 0, 90)))
+    box("red", Vector3(0.9, 0.18, 0.3), xf(p + Vector3(0, 2.4, 0.9)))
+    lamp(p + Vector3(0, 2.8, 0.9), Color(1.5, 0.15, 0.12), 7.0)
+    solid(p + Vector3(0, 1.0, 0.3), Vector3(2.4, 2.0, 4.8))
+
+func _hospital() -> Dictionary:
+    ambient = Color(0.1, 0.15, 0.16)
+    moonlight = Color(0.12, 0.18, 0.24)
+    indoor = Rect2(-17.5, -27.5, 35.0, 43.0)
+    _sky(Color(0.01, 0.015, 0.035), Color(0.06, 0.09, 0.12), Color(0.8, 0.88, 0.9), 0.03)
+    _ground("grass")
+    # Lantai dan langit-langit dibuat per petak supaya cahayanya akurat.
+    for i in 4:
+        for j in 5:
+            var at := Vector3(-12.0 + i * 8.0, 0, -22.0 + j * 8.0)
+            box("tile", Vector3(8.0, 0.04, 8.0), xf(at + Vector3(0, 0.02, 0)))
+            box("ceiling", Vector3(8.0, 0.12, 8.0), xf(at + Vector3(0, HEIGHT + 0.06, 0)))
+    # Dinding luar
+    _hwall(Vector2(-16, -26), Vector2(16, -26))
+    _hwall(Vector2(-16, 14), Vector2(16, 14), [-0.7, 0.7])
+    _hwall(Vector2(-16, -26), Vector2(-16, 14))
+    _hwall(Vector2(16, -26), Vector2(16, 14))
+    # Sekat ruangan
+    for z in [6.0, -6.0, -10.0, -18.0]:
+        _hwall(Vector2(-16, z), Vector2(-2, z))
+        _hwall(Vector2(2, z), Vector2(16, z))
+    for x in [-2.0, 2.0]:
+        _hwall(Vector2(x, -6), Vector2(x, 6), [0.0])
+        _hwall(Vector2(x, -18), Vector2(x, -10), [-14.0])
+        _hwall(Vector2(x, -26), Vector2(x, -18), [-22.0])
+    for entry in [[Vector3(-1.86, 2.35, 0), 90.0, "APOTEK"], [Vector3(1.86, 2.35, 0), -90.0, "U G D"],
+            [Vector3(-1.86, 2.35, -14), 90.0, "BANGSAL"], [Vector3(1.86, 2.35, -14), -90.0, "R. OPERASI"],
+            [Vector3(-1.86, 2.35, -22), 90.0, "GENSET"], [Vector3(1.86, 2.35, -22), -90.0, "KAMAR MAYAT"]]:
+        _sign(entry[2], entry[0], entry[1])
+    _sign("RUMAH SAKIT HARAPAN", Vector3(0, 3.6, 14.3), 0.0, Color(1.0, 0.45, 0.4))
+    # Lampu
+    for z in [2.0, -8.0, -16.0, -23.0]:
+        _ceiling_lamp(Vector3(0, 0, z), Color(0.5, 0.75, 0.66), 7.0)
+    for x in [-9.0, 9.0]:
+        _ceiling_lamp(Vector3(x, 0, 10))
+        _ceiling_lamp(Vector3(x, 0, 0))
+        _ceiling_lamp(Vector3(x, 0, -8), Color(0.4, 0.6, 0.55), 7.0)
+    _ceiling_lamp(Vector3(-9, 0, -14))
+    _ceiling_lamp(Vector3(-9, 0, -22), Color(1.0, 0.7, 0.35))
+    _ceiling_lamp(Vector3(9, 0, -22), Color(0.9, 0.18, 0.14), 9.0)
+    # Lobi: meja resepsionis, bangku tunggu, kursi roda
+    _table(Vector3(-6, 0, 9.6), 0, 3.2)
+    box("green", Vector3(3.3, 0.8, 0.1), xf(Vector3(-6, 0.45, 10.02)))
+    _cabinet(Vector3(-9.5, 0, 6.4), 0)
+    for x in [5.0, 8.5, 12.0]:
+        _bench(Vector3(x, 0, 8.2), 0)
+        _bench(Vector3(x, 0, 11.4), 180)
+    _wheelchair(Vector3(-12, 0, 11), 40)
+    _wheelchair(Vector3(3.6, 0, 7.4), -70)
+    _bed(Vector3(-14.6, 0, 9), 0)
+    # Apotek dan arsip
+    for x in [-14.0, -12.2, -10.4, -8.6]:
+        _cabinet(Vector3(x, 0, -5.6), 0)
+        _cabinet(Vector3(x, 0, 5.6), 180)
+    _table(Vector3(-9, 0, 0.5), 90, 2.6)
+    for z in [-2.5, 2.5]:
+        _cabinet(Vector3(-15.6, 0, z), 90)
+    _cabinet(Vector3(-5.0, 0, 5.6), 180)
+    # UGD
+    for x in [6.0, 10.0, 14.0]:
+        _bed(Vector3(x, 0, -4.6), 0)
+        _iv(Vector3(x + 0.8, 0, -5.2))
+        box("green", Vector3(0.05, 1.7, 2.2), xf(Vector3(x + 1.7, 1.2, -4.6)))
+    _bed(Vector3(6.0, 0, 4.6), 180)
+    _bed(Vector3(9.5, 0, 4.6), 180, true)
+    _wheelchair(Vector3(14.2, 0, 3.5), 200)
+    _cabinet(Vector3(15.6, 0, 0.5), -90)
+    # Bangsal
+    for x in [-14.0, -9.0, -6.0]:
+        _bed(Vector3(x, 0, -16.6), 0, x == -9.0)
+        _iv(Vector3(x + 0.8, 0, -17.3))
+        _bed(Vector3(x, 0, -11.4), 180)
+    _wheelchair(Vector3(-4.5, 0, -16.5), 15)
+    # Ruang operasi
+    _operating(Vector3(8.0, 0, -14))
+    _cabinet(Vector3(15.6, 0, -11.5), -90)
+    _cabinet(Vector3(5.0, 0, -17.6), 0)
+    # Ruang genset
+    _barrels(Vector3(-14.2, 0, -24.8))
+    _crates(Vector3(-13.6, 0, -19.6))
+    _cabinet(Vector3(-5.0, 0, -25.6), 0)
+    for i in 5:
+        cyl("black", 0.05, 0.05, 6.0, xf(Vector3(-9, 2.6 + i * 0.1, -25.7 + i * 0.05), 0, Vector3(0, 0, 90)))
+    # Kamar mayat
+    _morgue_wall(Vector3(15.5, 0, -22))
+    _bed(Vector3(5.5, 0, -24.2), 0, true)
+    _bed(Vector3(8.0, 0, -24.2), 0, true)
+    _bed(Vector3(6.5, 0, -19.6), 90, true)
+    # Koridor: barang terbengkalai dan bercak darah
+    _bed(Vector3(-1.3, 0, -3.5), 0)
+    _wheelchair(Vector3(1.3, 0, -18.5), 150)
+    _iv(Vector3(-1.5, 0, 4.5))
+    _bed(Vector3(-13, 0, -8.0), 90, true)
+    _bench(Vector3(11, 0, -6.5), 0)
+    for spot in [Vector3(0.3, 0, 3), Vector3(-0.4, 0, -5), Vector3(0.5, 0, -12), Vector3(-0.2, 0, -19), Vector3(5, 0, -14), Vector3(9, 0, -21), Vector3(10, 0, 2), Vector3(-6, 0, -8)]:
+        flat("blood", spot, rng.randf_range(1.2, 2.4))
+    for n in 46:
+        flat("litter", Vector3(rng.randf_range(-15, 15), 0, rng.randf_range(-25, 13)), rng.randf_range(0.6, 1.1))
+    # Halaman: jalan, ambulans, pagar, lampu taman
+    box("stone", Vector3(5.0, 0.04, 19.0), xf(Vector3(0, 0.02, 23.5)))
+    _ambulance(Vector3(7.5, 0, 21))
+    _bench(Vector3(-6, 0, 16), 0)
+    for x in [-3.2, 3.2]:
+        _lantern(Vector3(x, 0, 19))
+        _lantern(Vector3(x, 0, 28))
+    _fence(Vector3(-28, 0, 31), Vector3(-2.5, 0, 31))
+    _fence(Vector3(2.5, 0, 31), Vector3(28, 0, 31))
+    for x in [-26.0, -20.0, 20.0, 26.0]:
+        for z in [-24.0, -12.0, 0.0, 12.0, 24.0]:
+            _tree(Vector3(x + rng.randf_range(-2, 2), 0, z + rng.randf_range(-3, 3)))
+    _rocks(60)
+    _plants(900, "tuft", 0.25, 0.6, 2.8)
+    _plants(140, "leaves", 0.6, 1.2, 4.0)
+    return {"spawn": Vector3(0, 0.1, 24), "ghost": Vector3(0, 0, -23), "exit": Vector3(0, 0, 30), "kind": 0,
+        "items": [Vector3(-6, 0, 11), Vector3(-13, 0, -3), Vector3(12, 0, 2), Vector3(-9, 0, -22), Vector3(12, 0, -22)]}
 
 # ---------- objek misi ----------
 func _flat(color: Color) -> StandardMaterial3D:

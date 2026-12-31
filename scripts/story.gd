@@ -12,6 +12,8 @@ static func get_map(map_id: int) -> Dictionary:
             return _forest()
         2:
             return _cemetery()
+        3:
+            return _hospital()
         _:
             return _village()
 
@@ -119,3 +121,39 @@ static func _cemetery() -> Dictionary:
                 t("tusuk", -20, -24.5, "relic", "Tusuk Konde Sarinah", {"note": "Peninggalan Sarinah."})]},
             {"type": "stare", "text": "Hadapi pocong: sorot dengan senter", "seconds": 7.0},
             {"type": "exit", "text": "Kabur sebelum fajar!", "limit": 90.0}]}
+
+static func _hospital() -> Dictionary:
+    return {
+        "title": "PASIEN KAMAR TUJUH",
+        "intro": [
+            ["KAMU", "Surat Sarinah menyebut sebuah rumah sakit tua di pinggir Garut."],
+            ["REKAMAN • SUSTER LASTRI", "Jam dua belas malam, bel kamar tujuh berbunyi. Padahal kamarnya kosong."],
+            ["KAMU", "Aku harus masuk dan mencari berkasnya."]],
+        "ending": [
+            ["BERKAS PASIEN", "Nama: Sarinah. Dibawa dalam keadaan hidup. Dicatat sebagai meninggal."],
+            ["SUSTER LASTRI", "Aku yang menandatanganinya... Maafkan aku."],
+            ["KAMU", "Sekarang semua orang akan tahu namanya."]],
+        "steps": [
+            {"type": "use", "text": "Masuk dan periksa meja resepsionis", "targets": [
+                t("resepsionis", -6, 10.8, "spot", "Meja Resepsionis", {"line": ["REKAMAN • SUSTER LASTRI", "Buku registrasi ada di samping meja. Jangan masuk kamar mayat sendirian."]})]},
+            {"type": "use", "text": "Baca buku registrasi", "targets": [
+                t("registrasi", -3.4, 9.6, "book", "Buku Registrasi", {"note": "Registrasi pasien 1941.", "pages": [
+                    "Registrasi Pasien, 1941\n\nKamar 1 sampai 6: terisi.\nKamar 7: nama dicoret dengan tinta merah.",
+                    "Catatan jaga malam\n\nListrik mati sejak pukul sebelas. Solar cadangan disimpan di UGD. Genset ada di ruang belakang.",
+                    "Catatan kepala perawat\n\nKunci ruang arsip dititipkan di apotek. Jangan berikan kepada siapa pun."]})]},
+            {"type": "use", "text": "Cari kunci arsip di apotek", "targets": [
+                t("kunci_arsip", -12, -2.5, "key", "Kunci Arsip", {"note": "Kunci kecil berlabel ARSIP."})]},
+            {"type": "use", "text": "Ambil solar di UGD", "targets": [
+                t("solar", 12, 2, "fuel", "Jeriken Solar", {"note": "Masih penuh. Untuk genset di ruang belakang."})]},
+            {"type": "use", "text": "Nyalakan genset", "targets": [
+                t("genset_rs", -9, -22, "generator", "Genset", {"sound": "static", "line": ["KAMU", "Menyala. Sekarang berkasnya bisa dicari."]})]},
+            {"type": "use", "text": "Kumpulkan 3 lembar berkas", "targets": [
+                t("berkas1", -11.5, -14, "paper", "Berkas Lembar 1", {"note": "Lembar 1 (Bangsal)\n\nAngka pertama kode lemari: 7."}),
+                t("berkas2", 8, -1.5, "paper", "Berkas Lembar 2", {"note": "Lembar 2 (UGD)\n\nAngka kedua kode lemari: 1."}),
+                t("berkas3", 11.5, -14, "paper", "Berkas Lembar 3", {"note": "Lembar 3 (Ruang Operasi)\n\nAngka ketiga kode lemari: 4."})]},
+            {"type": "puzzle", "text": "Buka lemari arsip di apotek", "targets": [t("lemari", -5, 4.4, "spot", "Lemari Arsip")],
+                "puzzle": {"question": "Masukkan kode tiga angka (lihat berkas di Tas).", "options": ["1", "3", "4", "7", "9"], "answer": [3, 0, 2]}},
+            {"type": "use", "text": "Ambil gelang pasien di kamar mayat", "targets": [
+                t("gelang", 11, -21, "relic", "Gelang Kamar 7", {"note": "Gelang pasien bertuliskan SARINAH."})]},
+            {"type": "survive", "text": "Bertahan dari suster jaga", "seconds": 45.0},
+            {"type": "exit", "text": "Kabur lewat gerbang rumah sakit"}]}

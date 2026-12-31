@@ -86,7 +86,7 @@ func _build_menu() -> void:
         var b := UI.button(entry[0])
         b.pressed.connect(entry[1])
         left.add_child(b)
-    left.add_child(UI.label("MISTERI MALAM  •  v0.8.0", 13, UI.MUTED))
+    left.add_child(UI.label("MISTERI MALAM  •  v0.9.0", 13, UI.MUTED))
 
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -98,7 +98,7 @@ func _build_menu() -> void:
     right.add_theme_constant_override("separation", 14)
     row.add_child(right)
     _card(right, "INFORMASI GAME", "Jelajahi desa yang ditinggalkan. Temukan sesajen dan hadapi sesuatu yang seharusnya tidak pernah bangun.")
-    _card(right, "EPISODE 01  •  GARUT 1941", "3 cerita bersambung  •  teka-teki  •  3 tingkat kesulitan")
+    _card(right, "EPISODE 01  •  GARUT 1941", "4 cerita bersambung  •  teka-teki  •  3 tingkat kesulitan")
     _card(right, "TIPS BERTAHAN", "Sorot dia dengan senter supaya langkahnya melambat.")
 
     var flicker := create_tween().set_loops()
@@ -137,25 +137,25 @@ func _choose_map() -> void:
     box.add_child(cards)
     for i in SaveManager.MAPS.size():
         var column := VBoxContainer.new()
-        column.custom_minimum_size = Vector2(340, 0)
+        column.custom_minimum_size = Vector2(270, 0)
         cards.add_child(column)
         var preview := TextureButton.new()
-        preview.texture_normal = load("res://assets/maps/%s.png" % ["desa", "hutan", "kuburan"][i])
+        preview.texture_normal = load("res://assets/maps/%s.png" % ["desa", "hutan", "kuburan", "rumahsakit"][i])
         preview.ignore_texture_size = true
         preview.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_COVERED
-        preview.custom_minimum_size = Vector2(340, 196)
+        preview.custom_minimum_size = Vector2(270, 170)
         preview.pressed.connect(func() -> void:
             SaveManager.map_id = i
             _start(false))
-        preview.disabled = i > SaveManager.unlocked
+        preview.disabled = i > SaveManager.unlocked and i != 3
         preview.modulate = Color(0.3, 0.3, 0.3) if preview.disabled else Color.WHITE
         column.add_child(preview)
         var pick := UI.button(SaveManager.MAPS[i]["name"], true)
-        pick.custom_minimum_size = Vector2(340, 58)
+        pick.custom_minimum_size = Vector2(270, 58)
         pick.pressed.connect(func() -> void:
             SaveManager.map_id = i
             _start(false))
-        if i > SaveManager.unlocked:
+        if i > SaveManager.unlocked and i != 3:
             pick.disabled = true
             pick.text = "TERKUNCI"
         column.add_child(pick)
@@ -178,7 +178,7 @@ func _guide() -> void:
 
 func _about() -> void:
     var box := _open("ABOUT")
-    box.add_child(UI.label("Misteri Malam\nGame horor survival Indonesia.\nVersi 0.7.0", 19, UI.WHITE))
+    box.add_child(UI.label("Misteri Malam\nGame horor survival Indonesia.\nVersi 0.9.0", 19, UI.WHITE))
     _back(box)
 
 func _start(resume: bool) -> void:

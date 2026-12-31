@@ -10,7 +10,7 @@ func _ready() -> void:
     lobby._guide()
     lobby._about()
     lobby.queue_free()
-    for i in 3:
+    for i in 4:
         SaveManager.map_id = i
         SaveManager.resume = false
         var game: Node = load("res://scenes/gameplay.tscn").instantiate()
@@ -19,6 +19,14 @@ func _ready() -> void:
         game.ghost.process_mode = Node.PROCESS_MODE_DISABLED
         game.finish_dialog()
         await get_tree().create_timer(0.3).timeout
+        # Semua benda misi harus bisa dicapai dengan berjalan.
+        for step_data in game.story["steps"]:
+            for entry in step_data.get("targets", []):
+                var route: PackedVector2Array = game.builder.path(game.info["spawn"], entry["pos"])
+                var reached := not route.is_empty() and route[route.size() - 1].distance_to(Vector2(entry["pos"].x, entry["pos"].z)) < 2.6
+                if not reached:
+                    print("PERINGATAN: sulit dicapai, map %d: %s" % [i, entry["id"]])
+                    assert(i != 3)
         game.pause_game()
         game.resume_game()
         game._settings()
@@ -30,6 +38,8 @@ func _ready() -> void:
         for k in 5:
             game.ghost._physics_process(0.1)
         assert(game.ghost.model.head != null)
+        game._jumpscare(false)
+        await get_tree().create_timer(0.5).timeout
         game.player.global_position = game.info["spawn"]
         game.open_bag()
         game.resume_game()

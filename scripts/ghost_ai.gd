@@ -19,9 +19,14 @@ var stun := 0.0
 var jump_timer := 10.0
 var model: Node3D
 var facing := 0.0
+var builder
+var route := PackedVector2Array()
+var route_timer := 0.0
+var stuck := 0.0
 
-func setup(target: CharacterBody3D, start: Vector3, difficulty: int, ghost_kind: int) -> void:
+func setup(target: CharacterBody3D, start: Vector3, difficulty: int, ghost_kind: int, map: RefCounted) -> void:
     player = target
+    builder = map
     kind = ghost_kind
     home = start
     speed = [1.9, 2.4, 3.0][difficulty]
@@ -40,7 +45,13 @@ func seen() -> bool:
     var forward: Vector3 = -player.camera.global_transform.basis.z
     var to_ghost := global_position - player.global_position
     to_ghost.y = 0.0
-    return forward.dot(to_ghost.normalized()) > 0.75 and to_ghost.length() < 22.0
+    return forward.dot(to_ghost.normalized()) > 0.75 and to_ghost.length() < 22.0 and in_sight()
+
+# Tidak ada dinding atau pintu di antara hantu dan pemain.
+func in_sight() -> bool:
+    var lift_up := Vector3(0, 1.2, 0)
+    var query := PhysicsRayQueryParameters3D.create(global_position + lift_up, player.global_position + lift_up, 2)
+    return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 func lit() -> bool:
     return player.flash_on and seen() and global_position.distance_to(player.global_position) < 16.0
@@ -48,7 +59,9 @@ func lit() -> bool:
 func _place(distance: float, angle: float) -> void:
     var forward: Vector3 = -player.global_transform.basis.z
     var p := player.global_position + forward.rotated(Vector3.UP, angle) * distance
-    global_position = Vector3(clampf(p.x, -32, 32), 0, clampf(p.z, -32, 32))
+    global_position = builder.point_of(builder.free_cell(Vector3(clampf(p.x, -32, 32), 0, clampf(p.z, -32, 32))))
+    route = PackedVector2Array()
+    route_timer = 0.0
 
 func retreat() -> void:
     _place(17.0, PI)
@@ -60,7 +73,33 @@ func ambush() -> void:
     _place(8.0, PI)
     stun = 0.8
 
-# Hantu menembus benda, jadi tidak pernah nyangkut.
+# Arah menuju pemain: lurus kalau bebas, kalau tidak lewat jalur memutar.
+func _toward(delta: float, direct: Vector3) -> Vector3:
+    if builder.clear_line(global_position, player.global_position):
+        route = PackedVector2Array()
+        return direct
+    route_timer -= delta
+    if route_timer <= 0.0 or route.is_empty():
+        route_timer = 0.4
+        route = builder.path(global_position, player.global_position)
+    while route.size() > 1 and Vector2(global_position.x, global_position.z).distance_to(route[0]) < 0.35:
+        route.remove_at(0)
+    if route.is_empty():
+        return direct
+    var next := Vector3(route[0].x, 0, route[0].y) - global_position
+    next.y = 0.0
+    if next.length() < 0.35:
+        return direct
+    return next.normalized()
+
+# Geser di sepanjang dinding, jangan menembusnya.
+func _walk(motion: Vector3) -> bool:
+    for option in [motion, Vector3(motion.x, 0, 0), Vector3(0, 0, motion.z)]:
+        if option.length() > 0.001 and not builder.blocked(global_position + option):
+            global_position += option
+            return true
+    return false
+
 func _physics_process(delta: float) -> void:
     if player == null:
         return
@@ -69,6 +108,10 @@ func _physics_process(delta: float) -> void:
     to_player.y = 0.0
     var distance := to_player.length()
     var direction := to_player.normalized()
+    var open_way := true
+    if active:
+        open_way = builder.clear_line(global_position, player.global_position)
+        direction = _toward(delta, direction)
     var move := Vector3.ZERO
     var factor := 0.0
     var frozen := false
@@ -83,7 +126,7 @@ func _physics_process(delta: float) -> void:
         jump_timer -= delta
         if kind == 0:
             # Kuntilanak: melayang meliuk, sesekali pindah tempat.
-            move = direction.rotated(Vector3.UP, sin(time * 1.3) * 0.7) * speed * factor
+            move = direction.rotated(Vector3.UP, sin(time * 1.3) * 0.7 if open_way else 0.0) * speed * factor
             if jump_timer <= 0.0 and distance > 10.0:
                 jump_timer = randf_range(8.0, 15.0) - aggression * 4.0
                 _place(randf_range(9.0, 13.0), randf_range(-0.6, 0.6))
@@ -110,8 +153,17 @@ func _physics_process(delta: float) -> void:
             move *= 0.5
         if player.crouching and not player.flash_on and distance > 6.0 and not hunting:
             move *= 0.25
-    global_position += move * delta
+    # Kalau terlanjur berada di dalam benda, keluar dulu.
+    if builder.blocked(global_position):
+        global_position = builder.point_of(builder.free_cell(global_position))
+    if move.length() > 0.05:
+        stuck = 0.0 if _walk(move * delta) else stuck + delta
+        if stuck > 2.5 and active:
+            stuck = 0.0
+            _place(9.0, PI)
     global_position.y = 0.0
+    if active:
+        builder.push_door(global_position)
 
     var lift := 0.08 + sin(time * 2.2) * 0.09
     var squash := 1.0
@@ -130,6 +182,6 @@ func _physics_process(delta: float) -> void:
     model.scale = Vector3(2.0 - squash, squash, 2.0 - squash)
     model.animate(delta, move.length() * delta, frozen)
 
-    if active and stun <= 0.0 and distance < 1.15:
+    if active and stun <= 0.0 and distance < 1.15 and in_sight():
         stun = 3.0
         caught.emit()
