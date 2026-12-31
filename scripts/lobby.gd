@@ -86,7 +86,7 @@ func _build_menu() -> void:
         var b := UI.button(entry[0])
         b.pressed.connect(entry[1])
         left.add_child(b)
-    left.add_child(UI.label("MISTERI MALAM  •  v0.6.0", 13, UI.MUTED))
+    left.add_child(UI.label("MISTERI MALAM  •  v0.7.0", 13, UI.MUTED))
 
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -178,7 +178,7 @@ func _guide() -> void:
 
 func _about() -> void:
     var box := _open("ABOUT")
-    box.add_child(UI.label("Misteri Malam\nGame horor survival Indonesia.\nVersi 0.6.0", 19, UI.WHITE))
+    box.add_child(UI.label("Misteri Malam\nGame horor survival Indonesia.\nVersi 0.7.0", 19, UI.WHITE))
     _back(box)
 
 func _start(resume: bool) -> void:

@@ -28,11 +28,15 @@ static func _village() -> Dictionary:
             ["CATATAN TERAKHIR", "Penjaga Hutan Larangan yang membawanya ke gudang. Cari dia."]],
         "steps": [
             {"type": "use", "text": "Cari rumah Pak Karto", "targets": [
-                t("rumah", -21, -9.4, "spot", "Rumah Pak Karto", {"line": ["REKAMAN • PAK KARTO", "Buku catatanku ada di samping rumah. Baca baik-baik."]})]},
+                t("rumah", -21, -9.4, "spot", "Rumah Pak Karto", {"line": ["REKAMAN • PAK KARTO", "Buku catatanku ada di dalam rumah, di atas meja. Baca baik-baik."]})]},
             {"type": "use", "text": "Temukan buku catatan", "targets": [
-                t("buku", -18.6, -9.4, "book", "Buku Catatan", {"note": "Urutan kain korban: PUTIH, lalu MERAH, lalu HITAM.\nSesajen yang benar ada di bawah BERINGIN, bukan di jalan.\nKunci gudang disimpan kepala desa."})]},
+                t("buku", -22.2, -13.6, "book", "Buku Catatan", {"note": "Catatan harian Pak Karto.", "pages": [
+                    "3 Januari 1941\n\nTangisan itu terdengar lagi dari sumur. Istriku bilang itu cuma angin. Aku tahu itu bukan angin.",
+                    "9 Januari 1941\n\nKepala desa menyuruh kami diam soal gudang tua. Kuncinya dia simpan sendiri di rumahnya.",
+                    "14 Januari 1941\n\nTiga orang hilang. Yang tersisa hanya sobekan kain.\n\nUrutannya: PUTIH, lalu MERAH, lalu HITAM.",
+                    "20 Januari 1941\n\nKalau aku tidak kembali: sesajen yang benar ada di bawah BERINGIN. Jangan sentuh yang di jalan atau di pagar."]})]},
             {"type": "use", "text": "Cari kunci gudang di rumah kepala desa", "targets": [
-                t("kunci", 21, -9.4, "key", "Kunci Gudang", {"note": "Kunci berkarat dari rumah kepala desa."})]},
+                t("kunci", 21.0, -13.6, "key", "Kunci Gudang", {"note": "Kunci berkarat dari rumah kepala desa."})]},
             {"type": "use", "text": "Temukan 3 potongan kain korban", "targets": [
                 t("kain_putih", 15, 11.5, "cloth", "Kain Putih", {"color": Color(0.9, 0.9, 0.85), "note": "Sobekan kain putih di dekat sumur."}),
                 t("kain_merah", -17, 14, "cloth", "Kain Merah", {"color": Color(0.8, 0.05, 0.08), "note": "Kain merah, baunya anyir."}),
@@ -98,7 +102,7 @@ static func _cemetery() -> Dictionary:
             {"type": "use", "text": "Temukan pintu masuk pemakaman", "targets": [
                 t("masuk", 0, 21, "spot", "Gapura Makam", {"line": ["KAMU", "Rumah penjaga makam ada di sebelah barat gapura."]})]},
             {"type": "use", "text": "Cari kunci di rumah penjaga makam", "targets": [
-                t("kuncimakam", -8.4, 28, "key", "Kunci Cungkup", {"note": "Kunci dari penjaga makam. Di gantungannya: SARINAH, KARTA, WIRYA."})]},
+                t("kuncimakam", -12.6, 29.2, "key", "Kunci Cungkup", {"note": "Kunci dari penjaga makam. Di gantungannya: SARINAH, KARTA, WIRYA."})]},
             {"type": "use", "text": "Baca 3 nisan sesuai catatan", "targets": [
                 t("nisan1", -10, 8.5, "paper", "Nisan KARTA", {"note": "KARTA, wafat 1938."}),
                 t("nisan2", 10, -9.5, "paper", "Nisan WIRYA", {"note": "WIRYA, wafat 1931."}),

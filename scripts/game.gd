@@ -6,6 +6,7 @@ const Hud := preload("res://scripts/mobile_hud.gd")
 const UI := preload("res://scripts/ui.gd")
 const Story := preload("res://scripts/story.gd")
 const SettingsUI := preload("res://scripts/settings_ui.gd")
+const Reader := preload("res://scripts/reader_ui.gd")
 const PREVIEWS := ["desa", "hutan", "kuburan"]
 
 var player: CharacterBody3D
@@ -141,7 +142,12 @@ func _near_target() -> Dictionary:
 
 func interact() -> void:
     var target := _near_target()
-    if finished or target.is_empty():
+    if finished:
+        return
+    if target.is_empty():
+        if builder.toggle_door(player.global_position):
+            sounds["knock"].play()
+            hud.reach()
         return
     hud.reach()
     SaveManager.buzz(40)
@@ -159,22 +165,53 @@ func interact() -> void:
         ghost.ambush()
         hud.show_message("ITU JEBAKAN! Dia datang!")
         return
-    if target.has("note"):
-        inventory.append({"name": target["name"], "note": target["note"]})
-        hud.show_message("%s masuk ke Tas" % target["name"])
+    if target.has("note") or target.has("pages"):
+        var item := {"name": target["name"], "note": target.get("note", ""), "prop": target["prop"]}
+        for key in ["pages", "color"]:
+            if target.has(key):
+                item[key] = target[key]
+        inventory.append(item)
     if target.has("sound"):
         sounds[target["sound"]].play()
+    var after := _after_take.bind(target)
+    var line: Array = target.get("line", [])
+    # Buka dulu bukunya / putar rekamannya, baru misi lanjut.
+    if target.has("pages") or target.has("note"):
+        _open_item(inventory.back(), after)
+    elif not line.is_empty() and (line[0].begins_with("REKAMAN") or line[0].begins_with("RADIO")):
+        dialog_done = after
+        Reader.tape(_freeze(), line[0], line[1], _play_voice.bind(line[1]), finish_dialog)
+    elif not line.is_empty():
+        show_dialog([line], after)
+    else:
+        after.call()
+
+func _after_take(target: Dictionary) -> void:
     var remaining := 0
     for other in current()["targets"]:
         if not other.get("wrong", false) and not used.has(other["id"]):
             remaining += 1
-    var line: Array = target.get("line", [])
     if remaining == 0:
         advance()
     elif current().get("order", false):
         _enter_step()
-    if not line.is_empty():
-        show_dialog([line])
+
+func _play_voice(text: String) -> void:
+    sounds["static"].play()
+    _speak(text)
+
+func _open_item(item: Dictionary, done: Callable) -> void:
+    dialog_done = done
+    var layer := _freeze()
+    if item.has("pages"):
+        Reader.book(layer, item["name"], item["pages"], finish_dialog)
+    elif item.get("prop", "paper") == "paper":
+        Reader.note(layer, item["name"], item["note"], finish_dialog)
+    else:
+        var model := Node3D.new()
+        model.position.y = -0.66
+        builder.item_mesh(model, item)
+        Reader.inspect(layer, item["name"], item["note"], model, finish_dialog)
 
 func _puzzle(picked: Array) -> void:
     var puzzle: Dictionary = current()["puzzle"]
@@ -281,8 +318,12 @@ func _process(delta: float) -> void:
     hud.pitch = player.pitch
     hud.distance = player.global_position.distance_to(goal)
     hud.direction = atan2(local.x, -local.z)
-    hud.can_take = not near.is_empty()
-    hud.take_label = "Periksa" if near.get("prop", "") == "spot" else "Ambil"
+    var door: Dictionary = builder.door_near(player.global_position)
+    hud.can_take = not near.is_empty() or not door.is_empty()
+    if not near.is_empty():
+        hud.take_label = "Periksa" if near.get("prop", "") == "spot" else "Ambil"
+    elif not door.is_empty():
+        hud.take_label = "Tutup" if door["open"] else "Buka"
     hud.danger = clampf(1.0 - ghost_distance / 14.0, 0.0, 1.0) if ghost.active else 0.0
 
     # Senter berkedip saat hantu dekat.
@@ -427,9 +468,7 @@ func open_bag() -> void:
     _show_overlay("TAS", "Ketuk barang untuk memeriksanya." if not inventory.is_empty() else "Tas masih kosong.", buttons, 2)
 
 func _examine(item: Dictionary) -> void:
-    _show_overlay(item["name"], item["note"], [["KEMBALI", func() -> void:
-        resume_game()
-        open_bag()]])
+    _open_item(item, open_bag)
 
 func pause_game() -> void:
     if finished or get_tree().paused:

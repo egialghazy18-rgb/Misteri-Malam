@@ -301,42 +301,95 @@ func _pot(pos: Vector3) -> void:
     ball("clay", Vector3(0.7, 0.75, 0.7), pos + Vector3(0, 0.34, 0))
     cyl("clay", 0.22, 0.16, 0.18, xf(pos + Vector3(0, 0.75, 0)))
 
+func _wall(t: Transform3D, material: String, size: Vector3, pos: Vector3, yaw: float) -> void:
+    box(material, size, t * xf(pos))
+    solid(t * pos, size, yaw)
+
 func _house(pos: Vector3, yaw: float, warm: bool) -> void:
     var t := xf(pos, yaw)
-    for x in [-2.3, 0.0, 2.3]:
-        for z in [-1.7, 1.7, 2.7]:
-            box("darkwood", Vector3(0.22, 0.7, 0.22), t * xf(Vector3(x, 0.35, z)))
-    box("darkwood", Vector3(5.4, 0.18, 5.4), t * xf(Vector3(0, 0.75, 0.55)))
-    box("wood", Vector3(5, 2.4, 3.8), t * xf(Vector3(0, 2.04, 0)))
-    for x in [-2.5, -0.9, 0.9, 2.5]:
-        box("darkwood", Vector3(0.14, 2.4, 0.08), t * xf(Vector3(x, 2.04, 1.93)))
-    gable("roof", Vector3(5.6, 1.9, 6.2), t * xf(Vector3(0, 4.18, 0), 90))
-    box("roof", Vector3(5.8, 0.1, 1.9), t * xf(Vector3(0, 3.1, 2.7), 0, Vector3(14, 0, 0)))
+    box("darkwood", Vector3(5.4, 0.08, 4.2), t * xf(Vector3(0, 0.04, 0)))
+    box("wood", Vector3(5.4, 0.07, 1.4), t * xf(Vector3(0, 0.035, 2.75)))
+    _wall(t, "wood", Vector3(5, 2.6, 0.16), Vector3(0, 1.3, -1.9), yaw)
+    for x in [-2.5, 2.5]:
+        _wall(t, "wood", Vector3(0.16, 2.6, 3.8), Vector3(x, 1.3, 0), yaw)
+    for x in [-1.6, 1.6]:
+        _wall(t, "wood", Vector3(1.9, 2.6, 0.16), Vector3(x, 1.3, 1.9), yaw)
+    box("wood", Vector3(1.3, 0.5, 0.16), t * xf(Vector3(0, 2.35, 1.9)))
+    for x in [-2.55, -0.72, 0.72, 2.55]:
+        box("darkwood", Vector3(0.14, 2.6, 0.22), t * xf(Vector3(x, 1.3, 1.9)))
+    box("darkwood", Vector3(5.1, 0.08, 3.9), t * xf(Vector3(0, 2.66, 0)))
+    gable("roof", Vector3(5.6, 1.9, 6.2), t * xf(Vector3(0, 3.66, 0), 90))
+    box("roof", Vector3(5.8, 0.1, 1.9), t * xf(Vector3(0, 2.75, 2.7), 0, Vector3(14, 0, 0)))
     for x in [-2.6, 2.6]:
-        box("darkwood", Vector3(0.14, 2.2, 0.14), t * xf(Vector3(x, 1.95, 3.1)))
-    for x in [-2.0, -1.2, 1.2, 2.0]:
-        box("darkwood", Vector3(0.08, 0.8, 0.08), t * xf(Vector3(x, 1.25, 3.15)))
-    for x in [-1.75, 1.75]:
-        box("darkwood", Vector3(1.7, 0.08, 0.1), t * xf(Vector3(x, 1.68, 3.15)))
-    for i in 3:
-        box("wood", Vector3(1.3, 0.14, 0.35), t * xf(Vector3(0, 0.62 - i * 0.22, 3.45 + i * 0.3)))
-    box("black", Vector3(1.1, 1.9, 0.08), t * xf(Vector3(0, 1.8, 1.93)))
-    var hinge := Node3D.new()
-    hinge.transform = t * xf(Vector3(-0.55, 1.8, 2.0))
-    root.add_child(hinge)
-    _piece(hinge, BoxMesh.new(), Vector3(0.55, 0, 0), Color(0.07, 0.04, 0.025), Vector3(1.1, 1.9, 0.07))
-    doors.append(hinge)
+        box("darkwood", Vector3(0.14, 2.6, 0.14), t * xf(Vector3(x, 1.3, 3.3)))
     for x in [-1.7, 1.7]:
-        box("warm" if warm else "black", Vector3(0.85, 0.8, 0.06), t * xf(Vector3(x, 2.25, 1.94)))
-        box("darkwood", Vector3(0.07, 0.86, 0.05), t * xf(Vector3(x, 2.25, 1.99)))
-        box("darkwood", Vector3(0.9, 0.07, 0.05), t * xf(Vector3(x, 2.25, 1.99)))
-        box("wood", Vector3(0.45, 0.95, 0.06), t * xf(Vector3(x + signf(x) * 0.7, 2.25, 2.0), 0, Vector3(0, signf(x) * 25, 0)))
+        box("warm" if warm else "black", Vector3(0.85, 0.8, 0.04), t * xf(Vector3(x, 1.6, 2.0)))
+        box("darkwood", Vector3(0.07, 0.86, 0.05), t * xf(Vector3(x, 1.6, 2.03)))
+        box("darkwood", Vector3(0.9, 0.07, 0.05), t * xf(Vector3(x, 1.6, 2.03)))
+    _furniture(t, yaw)
+    lamp(t * Vector3(0, 2.2, 0), Color(1.1, 0.6, 0.26) if warm else Color(0.5, 0.38, 0.3), 4.5)
+    box("warm", Vector3(0.16, 0.22, 0.16), t * xf(Vector3(0, 2.4, 0)))
     if warm:
-        lamp(t * Vector3(0, 2.4, 2.8), Color(1.4, 0.62, 0.2), 8.0)
-        box("black", Vector3(0.03, 0.4, 0.03), t * xf(Vector3(1.0, 3.0, 2.9)))
-        box("warm", Vector3(0.2, 0.32, 0.2), t * xf(Vector3(1.0, 2.65, 2.9)))
-        box("black", Vector3(0.28, 0.06, 0.28), t * xf(Vector3(1.0, 2.84, 2.9)))
-    solid(pos + Vector3(0, 1.9, 0), Vector3(5.2, 3.8, 4.0), yaw)
+        lamp(t * Vector3(0, 2.3, 2.8), Color(1.3, 0.6, 0.2), 7.0)
+        box("warm", Vector3(0.2, 0.3, 0.2), t * xf(Vector3(1.0, 2.3, 2.9)))
+    _door(t * xf(Vector3(-0.63, 1.05, 1.9)))
+
+func _furniture(t: Transform3D, yaw: float) -> void:
+    # Dipan dengan tikar dan bantal
+    box("darkwood", Vector3(1.0, 0.35, 1.9), t * xf(Vector3(1.85, 0.25, -0.8)))
+    box("cloth", Vector3(0.92, 0.1, 1.8), t * xf(Vector3(1.85, 0.47, -0.8)))
+    box("clay", Vector3(0.7, 0.16, 0.34), t * xf(Vector3(1.85, 0.58, -1.45)))
+    solid(t * Vector3(1.85, 0.4, -0.8), Vector3(1.0, 0.8, 1.9), yaw)
+    # Meja dan kursi
+    box("wood", Vector3(1.1, 0.08, 0.7), t * xf(Vector3(-1.75, 0.55, -1.35)))
+    for x in [-2.2, -1.3]:
+        for z in [-1.6, -1.1]:
+            box("darkwood", Vector3(0.08, 0.55, 0.08), t * xf(Vector3(x, 0.28, z)))
+    box("darkwood", Vector3(0.45, 0.4, 0.45), t * xf(Vector3(-0.7, 0.2, -1.35)))
+    # Lemari, tempayan, tikar, pigura
+    box("darkwood", Vector3(0.55, 1.8, 1.1), t * xf(Vector3(-2.15, 0.9, 0.5)))
+    box("black", Vector3(0.02, 1.5, 0.03), t * xf(Vector3(-1.86, 0.9, 0.5)))
+    solid(t * Vector3(-2.15, 0.9, 0.5), Vector3(0.55, 1.8, 1.1), yaw)
+    _pot(t * Vector3(2.05, 0, 1.3))
+    box("roof", Vector3(1.8, 0.02, 1.2), t * xf(Vector3(0, 0.09, -0.3)))
+    for x in [-0.6, 0.5]:
+        box("darkwood", Vector3(0.6, 0.45, 0.05), t * xf(Vector3(x, 1.7, -1.79)))
+        box("cloth", Vector3(0.48, 0.34, 0.06), t * xf(Vector3(x, 1.7, -1.78)))
+
+func _door(at: Transform3D) -> void:
+    var hinge := Node3D.new()
+    hinge.transform = at
+    root.add_child(hinge)
+    _piece(hinge, BoxMesh.new(), Vector3(0.63, 0, 0), Color(0.075, 0.042, 0.026), Vector3(1.24, 2.1, 0.08))
+    _piece(hinge, BoxMesh.new(), Vector3(1.05, -0.05, 0.06), Color(0.4, 0.3, 0.1), Vector3(0.08, 0.08, 0.06))
+    var body := StaticBody3D.new()
+    var col := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(1.24, 2.1, 0.1)
+    col.shape = shape
+    col.position = Vector3(0.63, 0, 0)
+    body.add_child(col)
+    hinge.add_child(body)
+    doors.append({"node": hinge, "center": at * Vector3(0.63, 0, 0), "closed": hinge.rotation.y, "open": false})
+
+func door_near(from: Vector3) -> Dictionary:
+    for door in doors:
+        if Vector2(door["center"].x - from.x, door["center"].z - from.z).length() < 1.9:
+            return door
+    return {}
+
+func _swing(door: Dictionary, open: bool) -> void:
+    door["open"] = open
+    var node: Node3D = door["node"]
+    var angle: float = door["closed"] + (1.75 if open else 0.0)
+    node.create_tween().tween_property(node, "rotation:y", angle, 0.6)
+
+func toggle_door(from: Vector3) -> bool:
+    var door := door_near(from)
+    if door.is_empty():
+        return false
+    _swing(door, not door["open"])
+    return true
 
 func _fence(from: Vector3, to: Vector3) -> void:
     var dir := to - from
@@ -396,6 +449,103 @@ func _gapura(pos: Vector3) -> void:
             box("stone", Vector3(1.3 - i * 0.2, 0.8, 1.3 - i * 0.2), xf(pos + Vector3(x, 0.4 + i * 0.8, 0)))
         solid(pos + Vector3(x, 1.6, 0), Vector3(1.3, 3.2, 1.3))
 
+# ---------- bangunan tambahan ----------
+func _pendopo(pos: Vector3, w: float, d: float) -> void:
+    box("stone", Vector3(w, 0.1, d), xf(pos + Vector3(0, 0.05, 0)))
+    for x in [-0.45, 0.0, 0.45]:
+        for z in [-0.45, 0.45]:
+            box("darkwood", Vector3(0.22, 2.9, 0.22), xf(pos + Vector3(w * x, 1.45, d * z)))
+            solid(pos + Vector3(w * x, 1.45, d * z), Vector3(0.3, 2.9, 0.3))
+    gable("roof", Vector3(d + 1.2, 2.0, w + 1.2), xf(pos + Vector3(0, 3.9, 0), 90))
+    for x in [-0.25, 0.25]:
+        box("wood", Vector3(1.8, 0.12, 0.45), xf(pos + Vector3(w * x, 0.5, 0)))
+    box("warm", Vector3(0.2, 0.3, 0.2), xf(pos + Vector3(0, 2.6, 0)))
+    lamp(pos + Vector3(0, 2.5, 0))
+
+func _ronda(pos: Vector3) -> void:
+    box("wood", Vector3(2.6, 0.14, 2.0), xf(pos + Vector3(0, 0.55, 0)))
+    for x in [-1.2, 1.2]:
+        for z in [-0.9, 0.9]:
+            box("darkwood", Vector3(0.14, 2.4, 0.14), xf(pos + Vector3(x, 1.2, z)))
+    gable("roof", Vector3(2.8, 0.9, 3.2), xf(pos + Vector3(0, 2.85, 0), 90))
+    cyl("wood", 0.16, 0.16, 0.9, xf(pos + Vector3(1.5, 1.5, 0.9)))
+    box("black", Vector3(0.05, 0.6, 0.06), xf(pos + Vector3(1.5, 1.5, 1.06)))
+    box("warm", Vector3(0.18, 0.26, 0.18), xf(pos + Vector3(0, 2.1, 0)))
+    lamp(pos + Vector3(0, 2.0, 0))
+    solid(pos + Vector3(0, 0.35, 0), Vector3(2.6, 0.7, 2.0))
+
+func _warung(pos: Vector3) -> void:
+    box("wood", Vector3(3.6, 1.0, 0.5), xf(pos + Vector3(0, 0.5, 0.8)))
+    box("wood", Vector3(3.6, 2.4, 0.15), xf(pos + Vector3(0, 1.2, -0.9)))
+    for x in [-1.75, 1.75]:
+        box("darkwood", Vector3(0.14, 2.4, 0.14), xf(pos + Vector3(x, 1.2, 0.9)))
+    box("roof", Vector3(4.2, 0.12, 2.8), xf(pos + Vector3(0, 2.55, 0.2), 0, Vector3(10, 0, 0)))
+    for i in 9:
+        ball("clay" if i % 2 == 0 else "cloth", Vector3(0.24, 0.3, 0.24), pos + Vector3(-1.5 + i * 0.37, 1.17, 0.8))
+        card("leaves", pos + Vector3(-1.5 + i * 0.37, 1.7, -0.7), 0.3, 0.35, false)
+    solid(pos + Vector3(0, 0.6, 0.8), Vector3(3.6, 1.2, 0.5))
+    solid(pos + Vector3(0, 1.2, -0.9), Vector3(3.6, 2.4, 0.2))
+
+func _sawah(pos: Vector3, w: float, d: float) -> void:
+    box("black", Vector3(w, 0.03, d), xf(pos + Vector3(0, 0.015, 0)))
+    for x in [-0.5, 0.5]:
+        box("dirt", Vector3(0.5, 0.18, d), xf(pos + Vector3(w * x, 0.09, 0)))
+    for z in [-0.5, 0.5]:
+        box("dirt", Vector3(w, 0.18, 0.5), xf(pos + Vector3(0, 0.09, d * z)))
+    for x in int(w / 0.8):
+        for z in int(d / 0.8):
+            card("tuft", pos + Vector3(x * 0.8 - w / 2 + 0.6, 0, z * 0.8 - d / 2 + 0.6), 0.55, 0.6)
+    # Orang-orangan sawah
+    box("wood", Vector3(0.1, 1.9, 0.1), xf(pos + Vector3(0, 0.95, 0)))
+    box("wood", Vector3(1.5, 0.08, 0.08), xf(pos + Vector3(0, 1.4, 0)))
+    box("cloth", Vector3(0.6, 0.8, 0.12), xf(pos + Vector3(0, 1.2, 0)))
+    ball("clay", Vector3(0.36, 0.4, 0.36), pos + Vector3(0, 1.9, 0))
+    cyl("roof", 0.02, 0.45, 0.25, xf(pos + Vector3(0, 2.15, 0)))
+
+func _camp(pos: Vector3) -> void:
+    for x in [-3.0, 3.0]:
+        var tent := pos + Vector3(x, 0, 0)
+        gable("cloth", Vector3(2.4, 1.5, 2.6), xf(tent + Vector3(0, 0.75, 0)))
+        box("black", Vector3(0.7, 0.8, 0.05), xf(tent + Vector3(0, 0.4, 1.31)))
+        solid(tent + Vector3(0, 0.7, 0), Vector3(2.2, 1.4, 2.6))
+    for i in 7:
+        var a := TAU * i / 7.0
+        ball("stone", Vector3(0.3, 0.2, 0.3), pos + Vector3(cos(a) * 0.6, 0.1, sin(a) * 0.6 + 1.5))
+    for i in 3:
+        cyl("bark", 0.07, 0.07, 0.8, xf(pos + Vector3(0, 0.12, 1.5), i * 60.0, Vector3(0, 0, 90)))
+    ball("warm", Vector3(0.3, 0.4, 0.3), pos + Vector3(0, 0.25, 1.5))
+    lamp(pos + Vector3(0, 0.8, 1.5), Color(1.6, 0.7, 0.2), 8.0)
+
+func _river(z: float) -> void:
+    box("black", Vector3(62, 0.03, 3.4), xf(Vector3(0, 0.03, z)))
+    for x in range(-30, 31, 3):
+        for side in [-1.9, 1.9]:
+            ball("stone", Vector3(0.9, 0.45, 0.7), Vector3(x + rng.randf_range(-1, 1), 0.08, z + side))
+    for i in 9:
+        box("wood", Vector3(3.2, 0.07, 0.42), xf(Vector3(0, 0.09, z - 2.0 + i * 0.5)))
+    for x in [-1.6, 1.6]:
+        for dz in [-2.0, 0.0, 2.0]:
+            box("darkwood", Vector3(0.14, 1.1, 0.14), xf(Vector3(x, 0.55, z + dz)))
+        box("wood", Vector3(0.1, 0.1, 4.2), xf(Vector3(x, 1.0, z)))
+
+func _shrine(pos: Vector3) -> void:
+    for i in 3:
+        box("stone", Vector3(3.0 - i * 0.8, 0.35, 3.0 - i * 0.8), xf(pos + Vector3(0, 0.18 + i * 0.35, 0)))
+    box("stone", Vector3(0.6, 1.3, 0.6), xf(pos + Vector3(0, 1.7, 0)))
+    ball("stone", Vector3(0.8, 0.8, 0.8), pos + Vector3(0, 2.6, 0))
+    for x in [-1.2, 1.2]:
+        box("warm", Vector3(0.12, 0.2, 0.12), xf(pos + Vector3(x, 0.5, 1.2)))
+    lamp(pos + Vector3(0, 0.9, 1.6), Color(0.9, 0.5, 0.2), 5.0)
+    solid(pos + Vector3(0, 0.8, 0), Vector3(3, 1.6, 3))
+
+func _keranda(pos: Vector3) -> void:
+    for x in [-0.4, 0.4]:
+        box("darkwood", Vector3(0.1, 0.1, 3.0), xf(pos + Vector3(x, 0.6, 0)))
+        for z in [-0.9, 0.9]:
+            box("darkwood", Vector3(0.1, 0.6, 0.1), xf(pos + Vector3(x, 0.3, z)))
+    cyl("cloth", 0.45, 0.45, 2.0, xf(pos + Vector3(0, 0.85, 0), 0, Vector3(90, 0, 0)))
+    solid(pos + Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 3.0))
+
 # ---------- map ----------
 func _village() -> Dictionary:
     _sky(Color(0.015, 0.02, 0.06), Color(0.09, 0.12, 0.21), Color(0.9, 0.92, 0.85), 0.028)
@@ -431,10 +581,22 @@ func _village() -> Dictionary:
     _fence(Vector3(-28, 0, 6), Vector3(-15, 0, 6))
     _fence(Vector3(15, 0, 3), Vector3(28, 0, 3))
     _well(Vector3(15, 0, 8))
+    _pendopo(Vector3(-19, 0, -26), 8.0, 6.0)
+    _pendopo(Vector3(22, 0, 25), 7.0, 6.0)
+    _ronda(Vector3(7, 0, 27))
+    _warung(Vector3(-16, 0, -2.5))
+    _sawah(Vector3(20, 0, -25), 13.0, 11.0)
+    _sawah(Vector3(-22, 0, -0.5), 6.0, 9.0)
+    _house(Vector3(23, 0, 15), -90, false)
+    _cart(Vector3(-12, 0, 27), 20)
     _banyan(Vector3(-23, 0, 20))
     for n in 70:
         var p := Vector3(rng.randf_range(15, 31) * (-1.0 if n % 2 == 0 else 1.0), 0, rng.randf_range(-31, 31))
-        if p.distance_to(Vector3(15, 0, 8)) > 4.0 and p.distance_to(Vector3(-23, 0, 20)) > 6.0 and absf(p.z + 8.0) > 4.0 and absf(p.z + 12.0) > 5.0:
+        var reserved := false
+        for spot in [Vector2(-19, -26), Vector2(22, 25), Vector2(-16, -2), Vector2(20, -25), Vector2(-22, 0), Vector2(23, 15), Vector2(-12, 27)]:
+            if Vector2(p.x, p.z).distance_to(spot) < 8.0:
+                reserved = true
+        if not reserved and p.distance_to(Vector3(15, 0, 8)) > 4.0 and p.distance_to(Vector3(-23, 0, 20)) > 6.0 and absf(p.z + 8.0) > 4.0 and absf(p.z + 12.0) > 5.0:
             if n % 5 == 0:
                 _palm(p)
             elif n % 5 == 1:
@@ -460,7 +622,8 @@ func _forest() -> Dictionary:
     var items := [Vector3(-22, 0, 14), Vector3(21, 0, 18), Vector3(-18, 0, -16), Vector3(23, 0, -12), Vector3(4, 0, -5)]
     var clear := items.duplicate()
     clear.append_array([Vector3(0, 0, 27), Vector3(0, 0, -29), Vector3(-11, 0, 2), Vector3(12, 0, -20)])
-    for spot in [Vector2(6, 12), Vector2(-24, -4), Vector2(23, -12), Vector2(12, -17), Vector2(-7, 2)]:
+    for spot in [Vector2(16, 3), Vector2(19, 3), Vector2(13, 3), Vector2(-14, -25), Vector2(-21, 24),
+            Vector2(6, 12), Vector2(-24, -4), Vector2(23, -12), Vector2(12, -17), Vector2(-7, 2)]:
         clear.append(Vector3(spot.x, 0, spot.y))
     for x in range(-30, 31, 5):
         for z in range(-30, 31, 5):
@@ -476,6 +639,10 @@ func _forest() -> Dictionary:
                 else:
                     _tree(p)
     _banyan(Vector3(12, 0, -20))
+    _camp(Vector3(16, 0, 3))
+    _river(10.0)
+    _shrine(Vector3(-14, 0, -25))
+    _house(Vector3(-21, 0, 24), 90, false)
     _house(Vector3(-11, 0, 2), 90, true)
     for i in 10:
         _log(Vector3(rng.randf_range(6, 28) * (-1.0 if i % 2 == 0 else 1.0), 0, rng.randf_range(-24, 6)), rng.randf() * 180.0)
@@ -547,6 +714,15 @@ func _cemetery() -> Dictionary:
     for z in [18.0, 2.5, -10.0, -25.0]:
         _lantern(Vector3(2.6, 0, z))
     _well(Vector3(-24, 0, 2))
+    _keranda(Vector3(-25, 0, -11))
+    _keranda(Vector3(25, 0, -15))
+    _pendopo(Vector3(23, 0, -3), 5.0, 5.0)
+    _shrine(Vector3(-26, 0, 13))
+    for i in 40:
+        var cx := 5.0 * rng.randi_range(1, 4) * (-1.0 if i % 2 == 0 else 1.0)
+        var cz: float = [-22, -17, -12, -7, 6, 11, 16][rng.randi_range(0, 6)]
+        box("cloth", Vector3(0.06, 0.18, 0.06), xf(Vector3(cx + 0.4, 0.33, cz - 0.7)))
+        ball("warm", Vector3(0.07, 0.12, 0.07), Vector3(cx + 0.4, 0.48, cz - 0.7))
     _rocks(90)
     _plants(900, "tuft", 0.2, 0.55, 2.4)
     return {"spawn": Vector3(0, 0.1, 29), "ghost": Vector3(0, 0, -26), "exit": Vector3(0, 0, -30), "kind": 2,
@@ -570,13 +746,11 @@ func _piece(parent: Node3D, shape: Mesh, pos: Vector3, color: Color, size: Vecto
     item.material_override = _flat(color)
     parent.add_child(item)
 
+# Kejadian horor: pintu di dekat pemain terbuka sendiri.
 func open_door(near_to: Vector3) -> void:
     for door in doors:
-        if door.position.distance_to(near_to) < 14.0:
-            var tween: Tween = door.create_tween()
-            tween.tween_property(door, "rotation:y", door.rotation.y - 1.6, 1.4)
-            tween.tween_interval(2.0)
-            tween.tween_property(door, "rotation:y", door.rotation.y, 0.25)
+        if not door["open"] and door["center"].distance_to(near_to) < 14.0:
+            _swing(door, true)
             return
 
 # Benda misi. Anak pertama = cahaya penanda yang berdenyut.
@@ -585,14 +759,18 @@ func prop(data: Dictionary) -> Node3D:
     g.position = data["pos"]
     root.add_child(g)
     _piece(g, SphereMesh.new(), Vector3(0, 1.35, 0), Color(1.0, 0.8, 0.35, 0.75), Vector3.ONE * 0.12)
+    if data["prop"] != "spot":
+        _piece(g, BoxMesh.new(), Vector3(0, 0.3, 0), Color(0.1, 0.06, 0.035), Vector3(0.6, 0.6, 0.6))
+    item_mesh(g, data)
+    return g
+
+func item_mesh(g: Node3D, data: Dictionary) -> void:
     var cube := BoxMesh.new()
     var round_mesh := CylinderMesh.new()
     round_mesh.height = 1.0
     round_mesh.top_radius = 0.5
     round_mesh.bottom_radius = 0.5
     var kind: String = data["prop"]
-    if kind != "spot":
-        _piece(g, cube, Vector3(0, 0.3, 0), Color(0.1, 0.06, 0.035), Vector3(0.6, 0.6, 0.6))
     match kind:
         "book":
             _piece(g, cube, Vector3(0, 0.66, 0), Color(0.35, 0.05, 0.05), Vector3(0.45, 0.12, 0.34))
@@ -627,7 +805,6 @@ func prop(data: Dictionary) -> Node3D:
         "relic":
             _piece(g, cube, Vector3(0, 0.66, 0), Color(0.85, 0.65, 0.2), Vector3(0.45, 0.05, 0.06))
             _piece(g, SphereMesh.new(), Vector3(0.24, 0.66, 0), Color(0.8, 0.1, 0.2), Vector3.ONE * 0.13)
-    return g
 
 func gate(pos: Vector3) -> Node3D:
     var g := Node3D.new()

@@ -34,6 +34,13 @@ func _ready() -> void:
         game.player.global_position = game.info["spawn"]
         game.open_bag()
         game.resume_game()
+        # Coba buka-tutup pintu dan periksa barang.
+        if not game.builder.doors.is_empty():
+            var door: Dictionary = game.builder.doors[0]
+            assert(game.builder.toggle_door(door["center"]))
+        for item in [{"name": "Uji", "note": "uji", "prop": "key"}, {"name": "Uji", "note": "uji", "prop": "paper"}, {"name": "Uji", "note": "", "prop": "book", "pages": ["a", "b", "c"]}]:
+            game._open_item(item, Callable())
+            game.finish_dialog()
         var guard := 0
         while not game.finished and guard < 80:
             guard += 1
