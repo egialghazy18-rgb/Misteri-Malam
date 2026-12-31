@@ -12,7 +12,7 @@ Yang sudah disiapkan dalam source:
 - Misi mengambil sesajen di altar.
 - Hantu yang aktif setelah misi dan mengejar pemain.
 - GitHub Actions untuk mencoba export APK Android ARM64.
-- Pemeriksaan ukuran APK: wajib kurang dari 50 MB.
+- Workflow memverifikasi APK hasil export dapat dibaca sebelum mengunggah artifact.
 
 Belum diimplementasikan:
 - Multiplayer online 2–8 pemain.
@@ -31,7 +31,9 @@ Belum diimplementasikan:
 ## Build
 Push ke branch `main` atau jalankan workflow `Build Misteri Malam Android` secara manual di tab Actions.
 
-Catatan: export Android memerlukan konfigurasi Android SDK dan template Godot yang cocok. Periksa log Actions jika export gagal. Workflow tidak menganggap build sukses sebelum file APK benar-benar dihasilkan dan lolos pemeriksaan ukuran.
+Catatan: export Android memerlukan konfigurasi Android SDK, template Godot yang cocok, dan tiga GitHub Actions secrets signing. Workflow memeriksa keberadaan dan integritas APK sebelum mengunggah artifact.
+
+Permission Android INTERNET sudah diaktifkan sebagai persiapan integrasi jaringan; fitur multiplayer belum diimplementasikan. Lihat `UPDATE-NOTES.md`.
 
 ## Target
 APK di bawah 50 MB. Ukuran final bergantung pada template export dan aset yang ditambahkan.
