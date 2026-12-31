@@ -148,7 +148,7 @@ func _build_menu() -> void:
     info_box.add_child(info_title)
 
     var info_text := Label.new()
-    info_text.text = "Jelajahi desa yang ditinggalkan.\\nTemukan sesajen dan hadapi sesuatu\\nyang seharusnya tidak pernah bangun."
+    info_text.text = "Jelajahi desa yang ditinggalkan.\nTemukan sesajen dan hadapi sesuatu\nyang seharusnya tidak pernah bangun."
     info_text.add_theme_font_size_override("font_size", 17)
     info_text.add_theme_color_override("font_color", WHITE)
     info_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -237,7 +237,7 @@ func _build_splash() -> void:
     splash_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     splash_layer.z_index = 100
     splash_layer.mouse_filter = Control.MOUSE_FILTER_STOP
-    splash_layer.modulate.a = 0.0
+    splash_layer.modulate.a = 1.0
     add_child(splash_layer)
 
     var black := ColorRect.new()
@@ -316,9 +316,6 @@ func _build_splash() -> void:
 func _play_splash() -> void:
     _build_splash()
 
-    var fade_in := create_tween()
-    fade_in.tween_property(splash_layer, "modulate:a", 1.0, 0.35)
-
     var pulse := create_tween().set_loops()
     pulse.tween_property(_splash_logo, "scale", Vector2(1.045, 1.045), 0.85)
     pulse.tween_property(_splash_logo, "scale", Vector2(0.98, 0.98), 0.85)
@@ -365,13 +362,13 @@ func _set_volume(value: float) -> void:
     SaveManager.save_volume(value)
     var bus_index := AudioServer.get_bus_index("Master")
     if bus_index >= 0:
-        AudioServer.set_bus_volume_linear(bus_index, value)
+        AudioServer.set_bus_volume_db(bus_index, linear_to_db(value))
 
 
 func _show_about() -> void:
     _show_message(
         "ABOUT MISTERI MALAM",
-        "Misteri Malam\\nGame horor survival Indonesia.\\nJelajahi desa, temukan sesajen, dan bertahan hidup.\\n\\nVersi 0.1.0"
+        "Misteri Malam\nGame horor survival Indonesia.\nJelajahi desa, temukan sesajen, dan bertahan hidup.\n\nVersi 0.1.0"
     )
 
 
