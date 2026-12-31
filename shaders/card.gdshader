@@ -15,7 +15,7 @@ void vertex() {
 
 void fragment() {
     vec4 t = texture(tex, UV);
-    vec3 light = COLOR.rgb * 2.0 + vec3(1.0, 0.94, 0.82) * flashlight(wpos) * 0.8;
+    vec3 light = COLOR.rgb * 2.0 + vec3(1.0, 0.82, 0.56) * flashlight(wpos) * 0.8;
     ALBEDO = grade(fogged(t.rgb * light, wpos, CAMERA_POSITION_WORLD));
     ALPHA = t.a;
     ALPHA_SCISSOR_THRESHOLD = 0.4;

@@ -17,6 +17,9 @@ func _ready() -> void:
         game.process_mode = Node.PROCESS_MODE_PAUSABLE
         add_child(game)
         await get_tree().create_timer(0.5).timeout
+        game.open_bag()
+        game.resume_game()
+        game._hurt()
         game.pause_game()
         game.resume_game()
         game.player.global_position = game.info["items"][0]

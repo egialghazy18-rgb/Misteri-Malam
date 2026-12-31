@@ -21,7 +21,7 @@ void fragment() {
     vec3 base = texture(tex, uv * scale).rgb * tint;
     base *= 0.75 + texture(tex, uv * scale * 0.13).g * 1.5;
     float ndl = max(dot(n, normalize(flash_pos - wpos)), 0.0) * 0.6 + 0.4;
-    vec3 light = COLOR.rgb * 2.0 + vec3(1.0, 0.94, 0.82) * flashlight(wpos) * ndl;
+    vec3 light = COLOR.rgb * 2.0 + vec3(1.0, 0.82, 0.56) * flashlight(wpos) * ndl;
     vec3 c = base * mix(light, vec3(1.6), glow);
     ALBEDO = grade(fogged(c, wpos, CAMERA_POSITION_WORLD));
 }

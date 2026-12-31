@@ -85,7 +85,7 @@ func _build_menu() -> void:
         var b := UI.button(entry[0])
         b.pressed.connect(entry[1])
         left.add_child(b)
-    left.add_child(UI.label("MISTERI MALAM  •  v0.3.0", 13, UI.MUTED))
+    left.add_child(UI.label("MISTERI MALAM  •  v0.4.0", 13, UI.MUTED))
 
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -136,10 +136,19 @@ func _choose_map() -> void:
     box.add_child(cards)
     for i in SaveManager.MAPS.size():
         var column := VBoxContainer.new()
-        column.custom_minimum_size = Vector2(300, 0)
+        column.custom_minimum_size = Vector2(340, 0)
         cards.add_child(column)
+        var preview := TextureButton.new()
+        preview.texture_normal = load("res://assets/maps/%s.png" % ["desa", "hutan", "kuburan"][i])
+        preview.ignore_texture_size = true
+        preview.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_COVERED
+        preview.custom_minimum_size = Vector2(340, 196)
+        preview.pressed.connect(func() -> void:
+            SaveManager.map_id = i
+            _start(false))
+        column.add_child(preview)
         var pick := UI.button(SaveManager.MAPS[i]["name"], true)
-        pick.custom_minimum_size = Vector2(300, 120)
+        pick.custom_minimum_size = Vector2(340, 58)
         pick.pressed.connect(func() -> void:
             SaveManager.map_id = i
             _start(false))
@@ -172,12 +181,12 @@ func _settings() -> void:
 
 func _guide() -> void:
     var box := _open("CARA MAIN")
-    box.add_child(UI.label("Kiri: joystick untuk jalan.\nGeser sisi kanan layar untuk melihat.\nLARI (tahan), SENTER, AMBIL saat dekat sesajen.\nPanah atas menunjuk tujuan terdekat.\nKumpulkan 5 sesajen lalu lari ke gerbang.", 19, UI.WHITE))
+    box.add_child(UI.label("Kiri: joystick untuk jalan.\nGeser sisi kanan layar untuk melihat.\nLari (tahan), Jongkok, Senter, Ambil saat dekat sesajen.\nPanah atas menunjuk tujuan terdekat.\nKumpulkan 5 sesajen lalu lari ke gerbang.", 19, UI.WHITE))
     _back(box)
 
 func _about() -> void:
     var box := _open("ABOUT")
-    box.add_child(UI.label("Misteri Malam\nGame horor survival Indonesia.\nVersi 0.3.0", 19, UI.WHITE))
+    box.add_child(UI.label("Misteri Malam\nGame horor survival Indonesia.\nVersi 0.4.0", 19, UI.WHITE))
     _back(box)
 
 func _start(resume: bool) -> void:
