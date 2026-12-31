@@ -15,7 +15,6 @@ var exit_gate: Node3D
 var collected: Array = []
 var total := 5
 var finished := false
-var health := 1.0
 var save_timer := 0.0
 var beat_timer := 0.0
 var overlay: CanvasLayer
@@ -30,7 +29,6 @@ func _ready() -> void:
         SaveManager.map_id = int(data.get("map", 0))
         SaveManager.difficulty = int(data.get("difficulty", 1))
         collected = data.get("collected", [])
-        health = float(data.get("health", 1.0))
     info = builder.build(self, SaveManager.map_id)
     player = $Player
     ghost = $Ghost
@@ -63,9 +61,7 @@ func _ready() -> void:
     hud.flashlight_pressed.connect(player.toggle_flashlight)
     hud.interact_pressed.connect(interact)
     hud.pause_pressed.connect(pause_game)
-    hud.crouch_pressed.connect(player.toggle_crouch)
-    hud.bag_pressed.connect(open_bag)
-    ghost.caught.connect(_hurt)
+    ghost.caught.connect(_lose)
 
     Audio.player(self, "drone", -8.0).play()
     beat = Audio.player(self, "beat", 0.0)
@@ -129,10 +125,6 @@ func _process(delta: float) -> void:
     hud.total = total
     hud.stamina = player.stamina
     hud.battery = player.battery
-    hud.health = health
-    hud.crouching = player.crouching
-    hud.flash_on = player.flash_on
-    hud.bob = player.walk_cycle
     hud.distance = player.global_position.distance_to(target)
     hud.direction = atan2(local.x, -local.z)
     hud.can_take = _nearest_item() >= 0
@@ -156,7 +148,7 @@ func _process(delta: float) -> void:
 func _save() -> void:
     if not finished:
         SaveManager.save_game({"map": SaveManager.map_id, "difficulty": SaveManager.difficulty,
-            "collected": collected, "health": health, "pos": player.global_position, "yaw": player.yaw})
+            "collected": collected, "pos": player.global_position, "yaw": player.yaw})
 
 func _unhandled_input(event: InputEvent) -> void:
     if event.is_action_pressed("ui_cancel"):
@@ -197,34 +189,6 @@ func resume_game() -> void:
     get_tree().paused = false
     if not OS.has_feature("mobile"):
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-func _hurt() -> void:
-    if finished:
-        return
-    health -= 0.34
-    if health <= 0.05:
-        health = 0.0
-        _lose()
-        return
-    scream.play()
-    ghost.retreat()
-    hud.show_message("KAMU DICAKAR! Menjauh!")
-    var flash_layer := CanvasLayer.new()
-    add_child(flash_layer)
-    var red := ColorRect.new()
-    red.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    red.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    red.color = Color(0.7, 0.0, 0.0, 0.7)
-    flash_layer.add_child(red)
-    var tween := flash_layer.create_tween()
-    tween.tween_property(red, "color:a", 0.0, 0.8)
-    tween.tween_callback(flash_layer.queue_free)
-
-func open_bag() -> void:
-    if finished or get_tree().paused:
-        return
-    _show_overlay("TAS", "Sesajen terkumpul: %d dari %d\nNyawa: %d%%\nBaterai senter: %d%%\n\nTips: jongkok dan matikan senter supaya dia kehilangan jejakmu." % [collected.size(), total, int(health * 100), int(player.battery * 100)],
-        [["TUTUP", resume_game]])
 
 func _lose() -> void:
     if finished:

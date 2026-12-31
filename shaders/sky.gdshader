@@ -24,7 +24,7 @@ void sky() {
     c += vec3(star * 0.5) * (1.0 - smoothstep(0.4, 0.7, cloud));
     float m = dot(EYEDIR, normalize(vec3(-0.25, 0.35, -0.9)));
     c += moon_color * pow(max(m, 0.0), 60.0) * 0.35;
-    if (m > 0.997) {
+    if (m > 0.9985) {
         c = moon_color * (0.75 + 0.25 * noise(EYEDIR.xy * 90.0));
     }
     c = mix(c, c * 0.45 + horizon * 0.25, smoothstep(0.5, 0.8, cloud) * up);

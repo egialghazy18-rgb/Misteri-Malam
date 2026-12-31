@@ -11,7 +11,7 @@ const SOLIDS := {
     "dirt": ["dirt", Color(1, 1, 1), 0.3, 0.0],
     "grass": ["grass", Color(1, 1, 1), 0.25, 0.0],
     "wood": ["wood", Color(1, 1, 1), 0.5, 0.0],
-    "darkwood": ["wood", Color(0.42, 0.37, 0.34), 0.6, 0.0],
+    "darkwood": ["wood", Color(0.5, 0.45, 0.42), 0.6, 0.0],
     "stone": ["stone", Color(1, 1, 1), 0.6, 0.0],
     "roof": ["roof", Color(1, 1, 1), 0.45, 0.0],
     "bark": ["bark", Color(1, 1, 1), 0.7, 0.0],
@@ -267,7 +267,7 @@ func _ground(material: String) -> void:
 func _tree(pos: Vector3, collide: bool = true) -> void:
     var h := rng.randf_range(4.0, 6.5)
     cyl("bark", 0.14, 0.36, h, xf(pos + Vector3(0, h / 2, 0), rng.randf() * 360.0))
-    for i in 9:
+    for i in 6:
         var offset := Vector3(rng.randf_range(-1.3, 1.3), h - 1.6 + rng.randf_range(-0.6, 1.2), rng.randf_range(-1.3, 1.3))
         card("leaves", pos + offset, rng.randf_range(2.2, 3.4), rng.randf_range(2.0, 3.0))
     if collide:
@@ -327,9 +327,7 @@ func _house(pos: Vector3, yaw: float, warm: bool) -> void:
         box("wood", Vector3(0.45, 0.95, 0.06), t * xf(Vector3(x + signf(x) * 0.7, 2.25, 2.0), 0, Vector3(0, signf(x) * 25, 0)))
     if warm:
         lamp(t * Vector3(0, 2.4, 2.8), Color(1.4, 0.62, 0.2), 8.0)
-        box("black", Vector3(0.03, 0.4, 0.03), t * xf(Vector3(1.0, 3.0, 2.9)))
-        box("warm", Vector3(0.2, 0.32, 0.2), t * xf(Vector3(1.0, 2.65, 2.9)))
-        box("black", Vector3(0.28, 0.06, 0.28), t * xf(Vector3(1.0, 2.84, 2.9)))
+        box("warm", Vector3(0.18, 0.26, 0.18), t * xf(Vector3(1.0, 2.75, 2.9)))
     solid(pos + Vector3(0, 1.9, 0), Vector3(5.2, 3.8, 4.0), yaw)
 
 func _fence(from: Vector3, to: Vector3) -> void:
@@ -349,30 +347,6 @@ func _well(pos: Vector3) -> void:
         box("darkwood", Vector3(0.14, 2.3, 0.14), xf(pos + Vector3(x, 1.15, 0)))
     gable("roof", Vector3(1.4, 0.6, 2.4), xf(pos + Vector3(0, 2.55, 0), 90))
     solid(pos + Vector3(0, 0.5, 0), Vector3(2, 1, 2))
-
-func _cart(pos: Vector3, yaw: float) -> void:
-    var t := xf(pos, yaw)
-    box("wood", Vector3(2.4, 0.12, 1.3), t * xf(Vector3(0, 0.75, 0)))
-    for z in [-0.65, 0.65]:
-        for y in [0.95, 1.2]:
-            box("wood", Vector3(2.4, 0.14, 0.07), t * xf(Vector3(0, y, z)))
-        for x in [-1.15, 0.0, 1.15]:
-            box("darkwood", Vector3(0.09, 0.6, 0.09), t * xf(Vector3(x, 1.05, z)))
-    for z in [-0.82, 0.82]:
-        for i in 14:
-            var a := TAU * i / 14.0
-            box("darkwood", Vector3(0.27, 0.1, 0.1), t * xf(Vector3(cos(a) * 0.6, 0.62 + sin(a) * 0.6, z), 0, Vector3(0, 0, rad_to_deg(a) + 90.0)))
-        for i in 4:
-            box("darkwood", Vector3(1.15, 0.06, 0.06), t * xf(Vector3(0, 0.62, z), 0, Vector3(0, 0, i * 45.0)))
-    box("darkwood", Vector3(1.5, 0.09, 0.09), t * xf(Vector3(1.85, 0.55, 0), 0, Vector3(0, 0, -18)))
-    solid(pos + Vector3(0, 0.7, 0), Vector3(2.6, 1.4, 1.8), yaw)
-
-func _clothesline(pos: Vector3, width: float) -> void:
-    for side in [-0.5, 0.5]:
-        box("wood", Vector3(0.1, 2.3, 0.1), xf(pos + Vector3(width * side, 1.15, 0)))
-    box("black", Vector3(width, 0.025, 0.025), xf(pos + Vector3(0, 2.2, 0)))
-    for i in 3:
-        box("cloth", Vector3(0.6, rng.randf_range(0.7, 1.1), 0.03), xf(pos + Vector3((i - 1) * width * 0.28, 1.7, 0), 0, Vector3(0, 0, rng.randf_range(-5, 5))))
 
 func _banyan(pos: Vector3) -> void:
     cyl("bark", 0.8, 1.4, 6.0, xf(pos + Vector3(0, 3, 0)))
@@ -396,20 +370,8 @@ func _village() -> Dictionary:
     _ground("grass")
     box("dirt", Vector3(4.6, 0.04, 68), xf(Vector3(0, 0.02, 0)))
     box("dirt", Vector3(48, 0.04, 3.6), xf(Vector3(0, 0.025, -8)))
-    # Halaman depan: sumur berpohon, rumah berlentera, gerobak, jemuran
-    _well(Vector3(-4.6, 0, 19))
-    _tree(Vector3(-4.6, 0, 19), false)
-    _house(Vector3(8.6, 0, 17), -90, true)
-    _house(Vector3(-11, 0, 15), 90, false)
-    _cart(Vector3(4.0, 0, 11.5), 80)
-    _clothesline(Vector3(-4.5, 0, 9), 3.4)
-    card("banana", Vector3(-5.8, 0, 14), 4.0, 3.8)
-    card("banana", Vector3(-6.8, 0, 22), 3.4, 3.2)
-    _fence(Vector3(-3.2, 0, 17), Vector3(-3.2, 0, 11))
-    _fence(Vector3(-3.4, 0, 27), Vector3(-3.4, 0, 21.5))
-    _fence(Vector3(4.6, 0, 27), Vector3(4.6, 0, 20.5))
     var i := 0
-    for z in [3.0, -18.0]:
+    for z in [14.0, 3.0, -18.0]:
         _house(Vector3(-9.5, 0, z), 90, i % 2 == 0)
         _house(Vector3(9.5, 0, z - 2), -90, i % 2 == 1)
         for side in [-1.0, 1.0]:
@@ -421,7 +383,7 @@ func _village() -> Dictionary:
     _house(Vector3(21, 0, -13), 0, false)
     for z in [22.0, 9.0, -2.0, -14.0, -26.0]:
         _lantern(Vector3(2.9 if int(z) % 2 == 0 else -2.9, 0, z))
-    _gapura(Vector3(0, 0, -24))
+    _gapura(Vector3(0, 0, 20))
     _fence(Vector3(-28, 0, 6), Vector3(-15, 0, 6))
     _fence(Vector3(15, 0, 3), Vector3(28, 0, 3))
     _well(Vector3(15, 0, 8))
