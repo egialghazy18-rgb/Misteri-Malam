@@ -3,38 +3,51 @@ extends Node
 const SAVE_PATH := "user://misteri_malam_save.cfg"
 const SETTINGS_PATH := "user://misteri_malam_settings.cfg"
 
-func has_save() -> bool:
-    return FileAccess.file_exists(SAVE_PATH)
+const MAPS := [
+    {"name": "DESA TERBENGKALAI", "desc": "Rumah kosong, sumur tua, dan lentera yang masih menyala."},
+    {"name": "HUTAN LARANGAN", "desc": "Pohon rapat dan kabut tebal. Gampang tersesat."},
+    {"name": "KUBURAN TUA", "desc": "Nisan, kamboja mati, dan cungkup keramat."},
+]
+const DIFFICULTIES := ["MUDAH", "NORMAL", "SERAM"]
 
-func clear_save() -> void:
-    if has_save():
-        DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+var map_id := 0
+var difficulty := 1
+var resume := false
+var splash_shown := false
+var volume := 0.8
+var sensitivity := 1.0
 
-func save_position(pos: Vector3) -> void:
+func _ready() -> void:
     var cfg := ConfigFile.new()
-    cfg.set_value("game", "player_x", pos.x)
-    cfg.set_value("game", "player_y", pos.y)
-    cfg.set_value("game", "player_z", pos.z)
-    cfg.save(SAVE_PATH)
+    if cfg.load(SETTINGS_PATH) == OK:
+        volume = float(cfg.get_value("settings", "volume", 0.8))
+        sensitivity = float(cfg.get_value("settings", "sensitivity", 1.0))
+    apply_volume()
 
-func load_position() -> Vector3:
-    var cfg := ConfigFile.new()
-    if cfg.load(SAVE_PATH) != OK:
-        return Vector3(0, 1, 4)
-    return Vector3(
-        cfg.get_value("game", "player_x", 0.0),
-        cfg.get_value("game", "player_y", 1.0),
-        cfg.get_value("game", "player_z", 4.0)
-    )
+func apply_volume() -> void:
+    AudioServer.set_bus_volume_db(0, linear_to_db(volume))
 
-func save_volume(value: float) -> void:
+func save_settings() -> void:
     var cfg := ConfigFile.new()
-    cfg.load(SETTINGS_PATH)
-    cfg.set_value("settings", "volume", value)
+    cfg.set_value("settings", "volume", volume)
+    cfg.set_value("settings", "sensitivity", sensitivity)
     cfg.save(SETTINGS_PATH)
 
-func get_volume() -> float:
+func has_save() -> bool:
+    return not load_game().is_empty()
+
+func clear_save() -> void:
+    if FileAccess.file_exists(SAVE_PATH):
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+
+func save_game(data: Dictionary) -> void:
     var cfg := ConfigFile.new()
-    if cfg.load(SETTINGS_PATH) != OK:
-        return 0.8
-    return float(cfg.get_value("settings", "volume", 0.8))
+    cfg.set_value("game", "data", data)
+    cfg.save(SAVE_PATH)
+
+func load_game() -> Dictionary:
+    var cfg := ConfigFile.new()
+    if cfg.load(SAVE_PATH) != OK:
+        return {}
+    var data = cfg.get_value("game", "data", {})
+    return data if data is Dictionary else {}

@@ -1,287 +1,208 @@
 extends Node3D
 
-var mission_done := false
-var collected := false
-var status_label: Label
-var mission_label: Label
-var hint_label: Label
+const MapBuilder := preload("res://scripts/map_builder.gd")
+const Audio := preload("res://scripts/audio.gd")
+const Hud := preload("res://scripts/mobile_hud.gd")
+const UI := preload("res://scripts/ui.gd")
+
 var player: CharacterBody3D
 var ghost: CharacterBody3D
+var hud: Control
+var builder = MapBuilder.new()
+var info: Dictionary
+var offerings := {}
+var exit_gate: Node3D
+var collected: Array = []
+var total := 5
+var finished := false
 var save_timer := 0.0
+var beat_timer := 0.0
+var overlay: CanvasLayer
+var beat: AudioStreamPlayer
+var chime: AudioStreamPlayer
+var scream: AudioStreamPlayer
 
 func _ready() -> void:
-    _build_environment()
-    _build_world()
-    _build_ui()
+    get_tree().paused = false
+    var data: Dictionary = SaveManager.load_game() if SaveManager.resume else {}
+    if not data.is_empty():
+        SaveManager.map_id = int(data.get("map", 0))
+        SaveManager.difficulty = int(data.get("difficulty", 1))
+        collected = data.get("collected", [])
+    info = builder.build(self, SaveManager.map_id)
     player = $Player
     ghost = $Ghost
+    player.global_position = data.get("pos", info["spawn"])
+    player.set_yaw(float(data.get("yaw", 0.0)))
+    ghost.setup(player, info["ghost"], SaveManager.difficulty)
 
-    if SaveManager.has_save():
-        player.global_position = SaveManager.load_position()
-    if OS.has_feature("mobile"):
-        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-    else:
+    var items: Array = info["items"]
+    total = items.size()
+    for i in total:
+        if not collected.has(i):
+            offerings[i] = builder.offering(items[i])
+    exit_gate = builder.gate(info["exit"])
+
+    var layer := CanvasLayer.new()
+    add_child(layer)
+    hud = Hud.new()
+    layer.add_child(hud)
+    hud.move_changed.connect(player.set_move)
+    hud.run_changed.connect(player.set_run)
+    hud.look_changed.connect(player.look)
+    hud.flashlight_pressed.connect(player.toggle_flashlight)
+    hud.interact_pressed.connect(interact)
+    hud.pause_pressed.connect(pause_game)
+    ghost.caught.connect(_lose)
+
+    Audio.player(self, "drone", -8.0).play()
+    beat = Audio.player(self, "beat", 0.0)
+    chime = Audio.player(self, "chime", -4.0)
+    scream = Audio.player(self, "scream", -2.0)
+
+    if not collected.is_empty():
+        ghost.wake_up()
+    if collected.size() >= total:
+        _open_gate()
+    hud.show_message("%s\nCari %d sesajen, lalu keluar lewat gerbang." % [SaveManager.MAPS[SaveManager.map_id]["name"], total])
+    if not OS.has_feature("mobile"):
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func _build_environment() -> void:
-    var world := WorldEnvironment.new()
-    var env := Environment.new()
+func _nearest_item() -> int:
+    for i in offerings:
+        var node: Node3D = offerings[i]
+        if player.global_position.distance_to(node.position) < 2.4:
+            return i
+    return -1
 
-    env.background_mode = Environment.BG_COLOR
-    env.background_color = Color(0.012, 0.018, 0.035)
-
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.30, 0.36, 0.52)
-    env.ambient_light_energy = 0.65
-
-    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    env.tonemap_exposure = 1.1
-
-    env.fog_enabled = true
-    env.fog_light_color = Color(0.12, 0.16, 0.23)
-    env.fog_density = 0.018
-    env.fog_sky_affect = 0.35
-
-    world.environment = env
-    add_child(world)
-
-    var moon := DirectionalLight3D.new()
-    moon.name = "MoonLight"
-    moon.rotation_degrees = Vector3(-38, -28, 0)
-    moon.light_color = Color(0.48, 0.57, 0.82)
-    moon.light_energy = 0.75
-    moon.shadow_enabled = true
-    add_child(moon)
-
-func _build_world() -> void:
-    # Ground
-    var ground := MeshInstance3D.new()
-    var plane := PlaneMesh.new()
-    plane.size = Vector2(64, 64)
-    ground.mesh = plane
-
-    var ground_mat := StandardMaterial3D.new()
-    ground_mat.albedo_color = Color(0.10, 0.105, 0.095)
-    ground_mat.roughness = 1.0
-    ground.material_override = ground_mat
-    add_child(ground)
-
-    # Physical floor collider
-    var floor_body := StaticBody3D.new()
-    floor_body.name = "GroundCollider"
-
-    var floor_collision := CollisionShape3D.new()
-    var floor_shape := BoxShape3D.new()
-    floor_shape.size = Vector3(64.0, 0.2, 64.0)
-    floor_collision.shape = floor_shape
-    floor_collision.position.y = -0.1
-
-    floor_body.add_child(floor_collision)
-    add_child(floor_body)
-
-    # Village path
-    _make_box(self, Vector3(4.2, 0.08, 31), Vector3(0, 0.04, -7),
-        Color(0.19, 0.17, 0.14))
-
-    # Small path stones
-    for i in range(10):
-        _make_box(self, Vector3(0.75, 0.07, 1.1),
-            Vector3(-0.9 if i % 2 == 0 else 0.9, 0.09, 3.0 - i * 2.0),
-            Color(0.24, 0.23, 0.21))
-
-    # Houses
-    _make_hut(Vector3(-7, 0, -5))
-    _make_hut(Vector3(8, 0, -10))
-    _make_hut(Vector3(-9, 0, -20))
-
-    # Trees
-    _make_tree(Vector3(-12, 0, 5))
-    _make_tree(Vector3(12, 0, 4))
-    _make_tree(Vector3(6, 0, 9))
-    _make_tree(Vector3(-13, 0, -12))
-    _make_tree(Vector3(13, 0, -18))
-    _make_tree(Vector3(-5, 0, -26))
-    _make_tree(Vector3(10, 0, -28))
-
-    # Shrine
-    _make_shrine(Vector3(0, 0, -15))
-
-func _make_box(parent: Node3D, box_size: Vector3,
-        pos: Vector3, color: Color) -> MeshInstance3D:
-    var item := MeshInstance3D.new()
-    var mesh := BoxMesh.new()
-    mesh.size = box_size
-    item.mesh = mesh
-    item.position = pos
-
-    var material := StandardMaterial3D.new()
-    material.albedo_color = color
-    material.roughness = 0.95
-    item.material_override = material
-
-    parent.add_child(item)
-    return item
-
-func _make_hut(pos: Vector3) -> void:
-    var hut := Node3D.new()
-    hut.position = pos
-    add_child(hut)
-
-    _make_box(hut, Vector3(5, 2.5, 4),
-        Vector3(0, 1.25, 0), Color(0.19, 0.12, 0.075))
-
-    _make_box(hut, Vector3(5.8, 0.4, 4.8),
-        Vector3(0, 2.65, 0), Color(0.065, 0.045, 0.03))
-
-    _make_box(hut, Vector3(1.1, 1.8, 0.12),
-        Vector3(0, 0.9, -2.06), Color(0.035, 0.025, 0.018))
-
-    # Warm window
-    var window := _make_box(hut, Vector3(0.85, 0.85, 0.08),
-        Vector3(-1.45, 1.45, -2.08), Color(0.85, 0.43, 0.13))
-
-    var window_mat := StandardMaterial3D.new()
-    window_mat.albedo_color = Color(0.95, 0.45, 0.12)
-    window_mat.emission_enabled = true
-    window_mat.emission = Color(0.9, 0.28, 0.06)
-    window_mat.emission_energy_multiplier = 1.2
-    window.material_override = window_mat
-
-    var warm_light := OmniLight3D.new()
-    warm_light.position = Vector3(-1.45, 1.4, -2.5)
-    warm_light.light_color = Color(1.0, 0.48, 0.19)
-    warm_light.light_energy = 0.7
-    warm_light.omni_range = 5.0
-    hut.add_child(warm_light)
-
-func _make_tree(pos: Vector3) -> void:
-    var tree := Node3D.new()
-    tree.position = pos
-    add_child(tree)
-
-    var trunk := MeshInstance3D.new()
-    var cylinder := CylinderMesh.new()
-    cylinder.top_radius = 0.22
-    cylinder.bottom_radius = 0.38
-    cylinder.height = 3.4
-    trunk.mesh = cylinder
-    trunk.position.y = 1.7
-
-    var bark := StandardMaterial3D.new()
-    bark.albedo_color = Color(0.11, 0.065, 0.04)
-    trunk.material_override = bark
-    tree.add_child(trunk)
-
-    var crown := MeshInstance3D.new()
-    var sphere := SphereMesh.new()
-    sphere.radius = 1.7
-    sphere.height = 3.5
-    crown.mesh = sphere
-    crown.position.y = 3.8
-
-    var leaves := StandardMaterial3D.new()
-    leaves.albedo_color = Color(0.035, 0.075, 0.05)
-    crown.material_override = leaves
-    tree.add_child(crown)
-
-func _make_shrine(pos: Vector3) -> void:
-    var shrine := Node3D.new()
-    shrine.position = pos
-    add_child(shrine)
-
-    _make_box(shrine, Vector3(3.2, 0.4, 2.5),
-        Vector3(0, 0.2, 0), Color(0.27, 0.17, 0.09))
-
-    _make_box(shrine, Vector3(0.25, 1.8, 0.25),
-        Vector3(-1.1, 1.0, -0.7), Color(0.17, 0.095, 0.05))
-
-    _make_box(shrine, Vector3(0.25, 1.8, 0.25),
-        Vector3(1.1, 1.0, -0.7), Color(0.17, 0.095, 0.05))
-
-    # Altar candle
-    var candle := OmniLight3D.new()
-    candle.position = Vector3(0, 1.1, 0)
-    candle.light_color = Color(1.0, 0.32, 0.10)
-    candle.light_energy = 1.5
-    candle.omni_range = 7
-    shrine.add_child(candle)
-
-    var flame := _make_box(shrine, Vector3(0.12, 0.28, 0.12),
-        Vector3(0, 0.65, 0), Color(1.0, 0.48, 0.08))
-
-    var flame_mat := StandardMaterial3D.new()
-    flame_mat.albedo_color = Color(1.0, 0.48, 0.08)
-    flame_mat.emission_enabled = true
-    flame_mat.emission = Color(1.0, 0.24, 0.035)
-    flame_mat.emission_energy_multiplier = 2.0
-    flame.material_override = flame_mat
-
-func _build_ui() -> void:
-    var layer := CanvasLayer.new()
-    layer.name = "DesktopUI"
-    add_child(layer)
-
-    # Mobile HUD already contains its own mission panel.
-    if OS.has_feature("mobile"):
-        layer.visible = false
+func interact() -> void:
+    var i := _nearest_item()
+    if finished or i < 0:
         return
+    offerings[i].queue_free()
+    offerings.erase(i)
+    collected.append(i)
+    chime.play()
+    ghost.wake_up()
+    if collected.size() >= total:
+        _open_gate()
+        hud.show_message("SEMUA SESAJEN TERKUMPUL!\nLARI KE GERBANG!")
+    else:
+        ghost.speed_up()
+        hud.show_message("Sesajen %d/%d... dia makin marah." % [collected.size(), total])
+    _save()
 
-    var panel := PanelContainer.new()
-    panel.position = Vector2(18, 16)
-    panel.custom_minimum_size = Vector2(360, 88)
-    layer.add_child(panel)
+func _open_gate() -> void:
+    builder.light(exit_gate, Vector3(0, 2.2, 0), Color(0.3, 1.0, 0.5), 3.0, 10.0)
+    builder.mesh(exit_gate, QuadMesh.new(), Vector3(0, 1.8, 0), builder.mat(Color(0.1, 0.55, 0.28), false, 1.5)).scale = Vector3(2.9, 3.4, 1)
 
-    var box := VBoxContainer.new()
-    panel.add_child(box)
-
-    mission_label = Label.new()
-    mission_label.text = "MISI 1: Temukan sesajen di altar"
-    mission_label.add_theme_font_size_override("font_size", 18)
-    box.add_child(mission_label)
-
-    status_label = Label.new()
-    status_label.text = "Cari altar di ujung desa. Tekan E untuk mengambil benda."
-    box.add_child(status_label)
-
-    hint_label = Label.new()
-    hint_label.text = "WASD bergerak | Shift lari | F senter | E interaksi"
-    hint_label.position = Vector2(18, 112)
-    layer.add_child(hint_label)
-
-    var crosshair := Label.new()
-    crosshair.text = "+"
-    crosshair.position = Vector2(632, 342)
-    crosshair.add_theme_font_size_override("font_size", 24)
-    layer.add_child(crosshair)
+func _objective() -> Vector3:
+    if offerings.is_empty():
+        return info["exit"]
+    var best := Vector3.ZERO
+    var best_distance := INF
+    for i in offerings:
+        var node: Node3D = offerings[i]
+        var d := player.global_position.distance_to(node.position)
+        if d < best_distance:
+            best_distance = d
+            best = node.position
+    return best
 
 func _process(delta: float) -> void:
-    save_timer += delta
-    if save_timer >= 3.0 and is_instance_valid(player):
-        SaveManager.save_position(player.global_position)
-        save_timer = 0.0
-
-    if mission_done:
+    if finished:
         return
+    var target := _objective()
+    var local := player.to_local(target)
+    hud.collected = collected.size()
+    hud.total = total
+    hud.stamina = player.stamina
+    hud.battery = player.battery
+    hud.distance = player.global_position.distance_to(target)
+    hud.direction = atan2(local.x, -local.z)
+    hud.can_take = _nearest_item() >= 0
+    var ghost_distance: float = ghost.global_position.distance_to(player.global_position)
+    hud.danger = clampf(1.0 - ghost_distance / 14.0, 0.0, 1.0) if ghost.active else 0.0
+    beat_timer -= delta
+    if hud.danger > 0.05 and beat_timer <= 0.0:
+        beat.play()
+        beat_timer = lerpf(1.3, 0.45, hud.danger)
 
-    if player and player.global_position.distance_to(Vector3(0, 0, -15)) < 3.2:
-        if status_label:
-            status_label.text = "Tekan E untuk mengambil sesajen."
+    if Input.is_action_just_pressed("interact"):
+        interact()
+    if offerings.is_empty() and player.global_position.distance_to(info["exit"]) < 2.2:
+        _win()
+        return
+    save_timer += delta
+    if save_timer >= 3.0:
+        save_timer = 0.0
+        _save()
 
-        if Input.is_action_just_pressed("interact"):
-            mission_done = true
-            mission_label.text = "MISI SELESAI"
+func _save() -> void:
+    if not finished:
+        SaveManager.save_game({"map": SaveManager.map_id, "difficulty": SaveManager.difficulty,
+            "collected": collected, "pos": player.global_position, "yaw": player.yaw})
 
-            if status_label:
-                status_label.text = "Kamu mengambil sesajen... Ada sesuatu yang terbangun."
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel"):
+        pause_game()
 
-            if ghost:
-                ghost.wake_up()
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_WM_GO_BACK_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+        if is_node_ready():
+            pause_game()
 
-func player_caught() -> void:
-    if mission_label:
-        mission_label.text = "KAMU TERTANGKAP"
-
-    if status_label:
-        status_label.text = "Hantu menemukanmu. Tekan Esc lalu restart game."
-
+func _show_overlay(title: String, text: String, buttons: Array) -> void:
     get_tree().paused = true
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    hud.visible = false
+    hud.release_all()
+    overlay = CanvasLayer.new()
+    overlay.layer = 30
+    overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+    add_child(overlay)
+    var box := UI.modal(overlay, title)
+    if text != "":
+        box.add_child(UI.label(text, 18, UI.WHITE))
+    for entry in buttons:
+        var button := UI.button(entry[0])
+        button.pressed.connect(entry[1])
+        box.add_child(button)
+
+func pause_game() -> void:
+    if finished or get_tree().paused:
+        return
+    _save()
+    _show_overlay("JEDA", "Sesajen %d/%d" % [collected.size(), total],
+        [["LANJUT", resume_game], ["ULANGI MAP", _restart], ["KE MENU", _to_menu]])
+
+func resume_game() -> void:
+    overlay.queue_free()
+    hud.visible = true
+    get_tree().paused = false
+    if not OS.has_feature("mobile"):
+        Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _lose() -> void:
+    if finished:
+        return
+    finished = true
+    scream.process_mode = Node.PROCESS_MODE_ALWAYS
+    scream.play()
+    SaveManager.clear_save()
+    _show_overlay("KAMU TERTANGKAP", "Jangan pernah berjalan sendirian...", [["COBA LAGI", _restart], ["KE MENU", _to_menu]])
+
+func _win() -> void:
+    finished = true
+    SaveManager.clear_save()
+    _show_overlay("SELAMAT!", "Kamu lolos dari malam ini.", [["MAIN LAGI", _restart], ["KE MENU", _to_menu]])
+
+func _restart() -> void:
+    SaveManager.resume = false
+    SaveManager.clear_save()
+    get_tree().paused = false
+    get_tree().reload_current_scene()
+
+func _to_menu() -> void:
+    get_tree().paused = false
+    get_tree().change_scene_to_file("res://scenes/main.tscn")

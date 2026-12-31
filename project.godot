@@ -8,6 +8,7 @@ application/boot_splash/fullsize=true
 boot_splash/show_image=false
 config/icon="res://assets/app_icon.png"
 config/name="Misteri Malam"
+config/quit_on_go_back=false
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="Co-op horror survival prototype. First milestone: playable single-player mission slice."
@@ -21,6 +22,7 @@ window/size/viewport_height=720
 window/size/window_width_override=960
 window/size/window_height_override=540
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"
@@ -28,6 +30,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.012, 0.016, 0.02, 1)
 textures/vram_compression/import_etc2_astc=true
+limits/opengl/max_lights_per_object=12
 
 [input]
 move_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":87),Object(InputEventKey,"physical_keycode":4194320)]}

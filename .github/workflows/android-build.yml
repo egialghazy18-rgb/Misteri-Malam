@@ -79,6 +79,13 @@ jobs:
       - name: Validate project
         run: godot --headless --editor --path . --quit
 
+      - name: Test lobby dan semua map
+        run: |
+          godot --headless --path . --import
+          timeout 300 godot --headless --path . res://tests/smoke.tscn 2>&1 | tee smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Assertion failed" smoke.log; then exit 1; fi
+          grep -q "SMOKE OK" smoke.log
+
       - name: Export signed APK
         run: |
           mkdir -p build
