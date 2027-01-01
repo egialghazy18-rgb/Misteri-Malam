@@ -19,12 +19,16 @@ vec3 fogged(vec3 c, vec3 wpos, vec3 cam) {
     return mix(c, fog_color, f);
 }
 
-// Color grading sinematik: bayangan kebiruan, highlight hangat.
+// Color grading sinematik: kurva film, bayangan teal, highlight jingga.
 vec3 grade(vec3 c) {
-    c *= exposure;
-    c = c / (1.0 + c * 0.35);
-    float l = dot(c, vec3(0.299, 0.587, 0.114));
-    c = mix(vec3(l), c, 1.12);
-    c *= mix(vec3(0.86, 1.0, 1.18), vec3(1.1, 1.0, 0.88), smoothstep(0.02, 0.35, l));
+    c *= exposure * 1.08;
+    // Kurva film: highlight menggulung halus, tidak putih pecah.
+    c = clamp(c * (2.35 * c + 0.14) / (c * (2.2 * c + 0.78) + 0.15), 0.0, 1.0);
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    // Bayangan dipudarkan sedikit, warna terang tetap hidup.
+    c = mix(vec3(l), c, mix(0.74, 1.08, smoothstep(0.01, 0.3, l)));
+    c *= mix(vec3(0.74, 1.02, 1.2), vec3(1.13, 0.99, 0.82), smoothstep(0.012, 0.32, l));
+    // Hitam tidak mati total, khas film.
+    c += vec3(0.0006, 0.0022, 0.0032) * (1.0 - smoothstep(0.0, 0.08, l));
     return max(c, vec3(0.0));
 }

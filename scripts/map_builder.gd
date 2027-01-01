@@ -154,6 +154,7 @@ func _material(key: String) -> ShaderMaterial:
         m.set_shader_parameter("tint", spec[1])
         m.set_shader_parameter("scale", spec[2])
         m.set_shader_parameter("glow", spec[3])
+        m.set_shader_parameter("bump", 0.0 if SaveManager.quality == 0 else 1.0)
     return m
 
 func _bake(p: Vector3, n: Vector3, near: Array) -> Color:

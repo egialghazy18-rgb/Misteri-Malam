@@ -90,7 +90,7 @@ func _build_menu() -> void:
         item.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
         item.pressed.connect(entry[1])
         column.add_child(item)
-    var version := UI.label("v0.11.0", 13, UI.MUTED)
+    var version := UI.label("v0.12.0", 13, UI.MUTED)
     version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     column.add_child(version)
 
@@ -194,7 +194,7 @@ func _guide() -> void:
 
 func _about() -> void:
     var box := _open("TENTANG")
-    box.add_child(UI.label("Misteri Malam 0.11.0\nGame horor bertahan hidup Indonesia.\nFont Anton dan DM Sans (SIL Open Font License).", 19, UI.WHITE))
+    box.add_child(UI.label("Misteri Malam 0.12.0\nGame horor bertahan hidup Indonesia.\nFont Anton dan DM Sans (SIL Open Font License).", 19, UI.WHITE))
     _back(box)
 
 func _start(resume: bool) -> void:

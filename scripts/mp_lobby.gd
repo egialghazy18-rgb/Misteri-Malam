@@ -68,6 +68,7 @@ func _show_character() -> void:
     preview = Avatar.new()
     stage.add_child(preview)
     preview.build(SaveManager.gender, "")
+    preview.material.set_shader_parameter("studio", 1.0)
 
 func _process(delta: float) -> void:
     if is_instance_valid(preview):

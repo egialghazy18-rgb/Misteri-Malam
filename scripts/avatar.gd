@@ -17,6 +17,7 @@ var rig: Node3D
 var nodes := {}
 var tag: Label3D
 var torch: MeshInstance3D
+var material: ShaderMaterial
 var nick := ""
 
 func build(gender: int, player_name: String) -> void:
@@ -26,8 +27,8 @@ func build(gender: int, player_name: String) -> void:
     add_child(camera)
     rig = Node3D.new()
     add_child(rig)
-    var material := ShaderMaterial.new()
-    material.shader = load("res://shaders/ghost_mesh.gdshader")
+    material = ShaderMaterial.new()
+    material.shader = load("res://shaders/character.gdshader")
     for part in Model._load(FILES[gender]):
         var node := Node3D.new()
         node.position = part[2]
@@ -55,7 +56,7 @@ func build(gender: int, player_name: String) -> void:
     tag.font_size = 40
     tag.pixel_size = 0.004
     tag.outline_size = 10
-    tag.position.y = 2.05
+    tag.position.y = 2.1
     add_child(tag)
 
 func update_state(pos: Vector3, yaw: float, pitch: float, flags: int) -> void:
