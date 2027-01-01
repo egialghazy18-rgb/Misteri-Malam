@@ -9,6 +9,7 @@ const SettingsUI := preload("res://scripts/settings_ui.gd")
 const Reader := preload("res://scripts/reader_ui.gd")
 const PREVIEWS := ["desa", "hutan", "kuburan", "rumahsakit"]
 const Jumpscare := preload("res://scripts/jumpscare.gd")
+const Avatar := preload("res://scripts/avatar.gd")
 
 var player: CharacterBody3D
 var ghost: CharacterBody3D
@@ -32,11 +33,23 @@ var overlay: CanvasLayer
 var film: ColorRect
 var dialog_done := Callable()
 var sounds := {}
+# Main bersama
+var online := false
+var authority := true
+var busy := false
+var downed := false
+var remotes := {}  # id -> Avatar
+var send_timer := 0.0
+var world_timer := 0.0
+var target_timer := 0.0
+var ghost_sync: Array = []
 
 func _ready() -> void:
     get_tree().paused = false
     SaveManager.apply_graphics(get_viewport())
-    var data: Dictionary = SaveManager.load_game() if SaveManager.resume else {}
+    online = Net.active
+    authority = not online or Net.is_host
+    var data: Dictionary = SaveManager.load_game() if SaveManager.resume and not online else {}
     if not data.has("step"):
         data = {}
     if not data.is_empty():
@@ -81,12 +94,16 @@ func _ready() -> void:
         sounds[kind].process_mode = Node.PROCESS_MODE_ALWAYS
 
     apply_settings()
+    if online:
+        _setup_online()
     _enter_step()
     if not OS.has_feature("mobile"):
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
     if data.is_empty():
         _checkpoint()
         show_dialog(story["intro"])
+    if online and not authority:
+        Net.act("hello")
 
 func apply_settings() -> void:
     film.visible = SaveManager.film
@@ -133,6 +150,7 @@ func advance() -> void:
     sounds["chime"].play()
     _enter_step()
     _checkpoint()
+    _broadcast()
 
 func _near_target() -> Dictionary:
     for target in _active_targets():
@@ -148,10 +166,19 @@ func _reachable(pos: Vector3) -> bool:
 
 func interact() -> void:
     var target := _near_target()
-    if finished:
+    if finished or downed:
+        return
+    var friend := _downed_friend()
+    if friend != 0:
+        hud.reach()
+        if authority:
+            Net.event("revive", null, friend)
+        else:
+            Net.act("revive", friend)
+        hud.show_message("Kamu menolong temanmu.")
         return
     if target.is_empty():
-        if builder.toggle_door(player.global_position):
+        if _use_door(player.global_position):
             sounds["knock"].play()
             hud.reach()
         return
@@ -161,35 +188,56 @@ func interact() -> void:
         _puzzle([])
         return
     var id: String = target["id"]
+    if online:
+        # Misi langsung maju untuk semua; membaca hanya di HP sendiri.
+        # Buka bacaan dulu supaya cutscene tamat tidak tertimpa.
+        if not target.get("wrong", false):
+            _present(target, _item_of(target), Callable())
+        if authority:
+            _host_take(id, 1)
+        else:
+            Net.act("take", id)
+        return
     used.append(id)
     if props.has(id):
         props[id].queue_free()
         props.erase(id)
     if target.get("wrong", false):
-        sounds["scream"].play()
-        flicker = 2.5
-        ghost.ambush()
-        hud.show_message("ITU JEBAKAN! Dia datang!")
+        _trap()
         return
-    if target.has("note") or target.has("pages"):
-        var item := {"name": target["name"], "note": target.get("note", ""), "prop": target["prop"]}
-        for key in ["pages", "color"]:
-            if target.has(key):
-                item[key] = target[key]
+    var item := _item_of(target)
+    if not item.is_empty():
         inventory.append(item)
+    _present(target, item, _after_take.bind(target))
+
+func _trap() -> void:
+    sounds["scream"].play()
+    flicker = 2.5
+    ghost.ambush()
+    hud.show_message("ITU JEBAKAN! Dia datang!")
+
+func _item_of(target: Dictionary) -> Dictionary:
+    if not (target.has("note") or target.has("pages")):
+        return {}
+    var item := {"name": target["name"], "note": target.get("note", ""), "prop": target["prop"]}
+    for key in ["pages", "color"]:
+        if target.has(key):
+            item[key] = target[key]
+    return item
+
+func _present(target: Dictionary, item: Dictionary, after: Callable) -> void:
     if target.has("sound"):
         sounds[target["sound"]].play()
-    var after := _after_take.bind(target)
     var line: Array = target.get("line", [])
     # Buka dulu bukunya / putar rekamannya, baru misi lanjut.
-    if target.has("pages") or target.has("note"):
-        _open_item(inventory.back(), after)
+    if not item.is_empty():
+        _open_item(item, after)
     elif not line.is_empty() and (line[0].begins_with("REKAMAN") or line[0].begins_with("RADIO")):
         dialog_done = after
         Reader.tape(_freeze(), line[0], line[1], _play_voice.bind(line[1]), finish_dialog)
     elif not line.is_empty():
         show_dialog([line], after)
-    else:
+    elif after.is_valid():
         after.call()
 
 func _after_take(target: Dictionary) -> void:
@@ -239,8 +287,10 @@ func _pick(picked: Array, index: int) -> void:
     resume_game()
     if next.size() < puzzle["answer"].size():
         _puzzle(next)
-    else:
+    elif authority:
         solve_puzzle(next)
+    else:
+        Net.act("solve", next)
 
 func solve_puzzle(answer: Array) -> void:
     if answer == current()["puzzle"]["answer"]:
@@ -249,8 +299,11 @@ func solve_puzzle(answer: Array) -> void:
         sounds["scream"].play()
         ghost.ambush()
         hud.show_message("SALAH! Dia mendengarmu...")
+        Net.event("msg", "SALAH! Dia mendengar kalian...")
 
 func _checkpoint() -> void:
+    if online:
+        return
     SaveManager.save_game({"map": SaveManager.map_id, "difficulty": SaveManager.difficulty, "step": step,
         "used": used.duplicate(), "inventory": inventory.duplicate(), "pos": player.global_position, "yaw": player.yaw})
 
@@ -272,6 +325,8 @@ func _objective() -> Vector3:
 func _process(delta: float) -> void:
     if finished:
         return
+    if online:
+        _online_tick(delta)
     var data := current()
     var kind: String = data["type"]
     var goal := _objective()
@@ -283,24 +338,24 @@ func _process(delta: float) -> void:
     if kind == "survive":
         timer -= delta
         text += " (%d dtk)" % ceili(timer)
-        if timer <= 0.0:
+        if timer <= 0.0 and authority:
             complete_timer()
             return
     elif kind == "stare":
-        if ghost.lit():
+        if _any_lit():
             timer -= delta
         text += " (%d dtk)" % ceili(timer)
-        if timer <= 0.0:
+        if timer <= 0.0 and authority:
             complete_timer()
             return
     elif kind == "exit":
         if data.has("limit"):
             timer -= delta
             text += " (%d dtk)" % ceili(timer)
-            if timer <= 0.0:
+            if timer <= 0.0 and authority:
                 _lose("FAJAR TIBA", "Kamu terlambat keluar.")
                 return
-        if player.global_position.distance_to(info["exit"]) < 2.4:
+        if authority and _at_exit():
             _win()
             return
     elif current()["targets"].size() > 1:
@@ -330,6 +385,11 @@ func _process(delta: float) -> void:
         hud.take_label = "Periksa" if near.get("prop", "") == "spot" else "Ambil"
     elif not door.is_empty():
         hud.take_label = "Tutup" if door["open"] else "Buka"
+    if _downed_friend() != 0:
+        hud.can_take = true
+        hud.take_label = "Tolong"
+    if downed:
+        hud.can_take = false
     hud.danger = clampf(1.0 - ghost_distance / 14.0, 0.0, 1.0) if ghost.active else 0.0
 
     # Senter berkedip saat hantu dekat.
@@ -346,7 +406,7 @@ func _process(delta: float) -> void:
         _horror_event()
     for node in props.values():
         node.get_child(0).scale = Vector3.ONE * (0.12 + 0.05 * sin(Time.get_ticks_msec() * 0.006))
-    if Input.is_action_just_pressed("interact"):
+    if Input.is_action_just_pressed("interact") and not busy:
         interact()
 
 func complete_timer() -> void:
@@ -364,7 +424,10 @@ func _horror_event() -> void:
             flicker = 1.2
             sounds["whisper"].play()
         _:
-            builder.open_door(player.global_position - player.global_transform.basis.z * 7.0)
+            if authority:
+                var spot: Vector3 = player.global_position - player.global_transform.basis.z * 7.0
+                builder.open_door(spot)
+                Net.event("open", spot)
             sounds["knock"].play()
 
 # ---------- layar ----------
@@ -378,7 +441,10 @@ func _notification(what: int) -> void:
             pause_game()
 
 func _freeze() -> CanvasLayer:
-    get_tree().paused = true
+    busy = true
+    # Main bersama tidak bisa dijeda: dunia terus berjalan.
+    player.locked = true
+    get_tree().paused = not online
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     hud.visible = false
     hud.release_all()
@@ -465,7 +531,7 @@ func finish_dialog() -> void:
         done.call()
 
 func open_bag() -> void:
-    if finished or get_tree().paused:
+    if finished or busy or get_tree().paused:
         return
     var buttons: Array = []
     for item in inventory:
@@ -477,10 +543,13 @@ func _examine(item: Dictionary) -> void:
     _open_item(item, open_bag)
 
 func pause_game() -> void:
-    if finished or get_tree().paused:
+    if finished or busy or get_tree().paused:
         return
-    _show_overlay("JEDA", "%s\n%s" % [story["title"], current()["text"]],
-        [["LANJUT", resume_game], ["PENGATURAN", _settings], ["DARI CHECKPOINT", _reload], ["KE MENU", _to_menu]])
+    var buttons: Array = [["LANJUT", resume_game], ["PENGATURAN", _settings]]
+    if not online:
+        buttons.append(["DARI CHECKPOINT", _reload])
+    buttons.append(["KE MENU", _to_menu])
+    _show_overlay("MENU" if online else "JEDA", "%s\n%s" % [story["title"], current()["text"]], buttons)
 
 func _settings() -> void:
     var box := UI.modal(_freeze(), "PENGATURAN")
@@ -495,12 +564,24 @@ func resume_game() -> void:
     if is_instance_valid(overlay):
         overlay.queue_free()
     hud.visible = true
+    busy = false
+    player.locked = false
     get_tree().paused = false
     if not OS.has_feature("mobile"):
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _hurt() -> void:
     if finished:
+        return
+    if online:
+        var victim: CharacterBody3D = ghost.player
+        if victim == player:
+            _damage()
+        else:
+            for id in remotes:
+                if remotes[id] == victim:
+                    Net.event("hurt", null, id)
+        ghost.retreat()
         return
     health -= 0.34
     SaveManager.buzz(350)
@@ -521,18 +602,31 @@ func _lose(title: String, text: String) -> void:
     if finished:
         return
     finished = true
-    get_tree().paused = true
+    if authority:
+        Net.event("lose", [title, text])
+    get_tree().paused = not online
     hud.visible = false
     _jumpscare(true)
     await get_tree().create_timer(1.6).timeout
-    _show_overlay(title, text, [["DARI CHECKPOINT", _reload], ["KE MENU", _to_menu]])
+    var buttons: Array = []
+    if not online:
+        buttons.append(["DARI CHECKPOINT", _reload])
+    elif authority:
+        buttons.append(["ULANGI BERSAMA", Net.start_game])
+    else:
+        text += "\nMenunggu host mengulang..."
+    buttons.append(["KE MENU", _to_menu])
+    _show_overlay(title, text, buttons)
 
 func _win() -> void:
     if finished:
         return
     finished = true
     won = true
-    SaveManager.clear_save()
+    if online:
+        Net.event("win")
+    else:
+        SaveManager.clear_save()
     SaveManager.unlock(SaveManager.map_id + 1)
     show_dialog(story["ending"], _complete)
 
@@ -541,11 +635,16 @@ func _complete() -> void:
     var reward := "Rahasia besar terbongkar. Semua cerita tamat!"
     if SaveManager.map_id < SaveManager.MAPS.size() - 1:
         reward = "Map baru terbuka: %s" % SaveManager.MAPS[SaveManager.map_id + 1]["name"]
-        buttons.append(["MAP BERIKUTNYA", _next_map])
+        if authority:
+            buttons.append(["MAP BERIKUTNYA", _next_map])
     buttons.append(["KE MENU", _to_menu])
     _show_overlay("MISI SELESAI", reward, buttons)
 
 func _next_map() -> void:
+    if online:
+        Net.map_id += 1
+        Net.start_game()
+        return
     SaveManager.map_id += 1
     SaveManager.resume = false
     get_tree().paused = false
@@ -557,5 +656,301 @@ func _reload() -> void:
     get_tree().reload_current_scene()
 
 func _to_menu() -> void:
+    Net.leave()
     get_tree().paused = false
     get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+# ---------- main bersama ----------
+func _setup_online() -> void:
+    Net.game = self
+    Net.players_changed.connect(_sync_avatars)
+    Net.left.connect(_net_left)
+    hud.online = true
+    hud.mic_on = Net.voice.mic_on
+    hud.mic_pressed.connect(func() -> void:
+        Net.voice.mic_on = not Net.voice.mic_on
+        hud.mic_on = Net.voice.mic_on)
+    if not authority:
+        ghost.set_physics_process(false)
+    var ids: Array = Net.players.keys()
+    ids.sort()
+    var index := maxi(ids.find(Net.me()), 0)
+    var spot: Vector3 = info["spawn"] + Vector3(index % 2, 0, index / 2) * 0.9
+    player.global_position = builder.point_of(builder.free_cell(spot))
+    _sync_avatars()
+
+func _exit_tree() -> void:
+    if Net.game == self:
+        Net.game = null
+
+func _sync_avatars() -> void:
+    for id in remotes.keys():
+        if not Net.players.has(id):
+            if ghost.player == remotes[id]:
+                ghost.player = player
+            remotes[id].queue_free()
+            remotes.erase(id)
+    for id in Net.players:
+        if id == Net.me() or remotes.has(id):
+            continue
+        var data: Dictionary = Net.players[id]
+        var other := Avatar.new()
+        add_child(other)
+        other.build(int(data["gender"]), str(data["name"]))
+        other.position = info["spawn"]
+        other.target = info["spawn"]
+        remotes[id] = other
+
+func _net_left(text: String) -> void:
+    online = false
+    finished = true
+    _show_overlay("TERPUTUS", text, [["KE MENU", _to_menu]])
+
+func _online_tick(delta: float) -> void:
+    send_timer -= delta
+    if send_timer <= 0.0:
+        send_timer = 0.05
+        var flags := (1 if player.flash_on else 0) + (2 if player.crouching else 0) + (4 if downed else 0)
+        Net.send_state(player.global_position, player.yaw, player.pitch, flags)
+        if authority:
+            var model: Node3D = ghost.model
+            Net.send_ghost([ghost.global_position, model.rotation.y, model.rotation.x, model.position.y, model.scale, ghost.active])
+    var lines: Array = []
+    for id in Net.players:
+        var nick: String = Net.players[id]["name"]
+        var color := Color(0.85, 0.85, 0.82)
+        if id != Net.me() and remotes.has(id):
+            var other: CharacterBody3D = remotes[id]
+            var far := player.global_position.distance_to(other.global_position)
+            # Suara teman mengecil kalau jauh.
+            Net.voice.set_volume(id, clampf(1.2 - far / 30.0, 0.3, 1.0))
+            nick += "  %d m" % int(far)
+            if other.get("downed"):
+                color = Color(1.0, 0.35, 0.3)
+        if Net.voice.talking.has(id):
+            nick += "  (bicara)"
+            color = Color(0.5, 1.0, 0.6)
+        lines.append([nick, color])
+    hud.team = lines
+    hud.downed = downed
+    if authority:
+        world_timer -= delta
+        if world_timer <= 0.0:
+            world_timer = 1.0
+            _broadcast()
+        target_timer -= delta
+        if target_timer <= 0.0:
+            target_timer = 0.5
+            _pick_target()
+        if downed and _alive().is_empty():
+            _lose("SEMUA TERTANGKAP", "Tidak ada lagi yang bisa menolong.")
+    elif not ghost_sync.is_empty():
+        _follow_ghost(delta)
+
+func _snapshot() -> Dictionary:
+    return {"step": step, "used": used, "inventory": inventory, "timer": timer}
+
+func _broadcast() -> void:
+    if online and authority:
+        Net.event("world", _snapshot())
+
+# Pemain yang masih berdiri.
+func _alive() -> Array:
+    var list: Array = []
+    if not downed:
+        list.append(player)
+    for other in remotes.values():
+        if not other.downed:
+            list.append(other)
+    return list
+
+# Hantu mengejar yang paling dekat; lari terdengar, jongkok tersamar.
+func _pick_target() -> void:
+    var best: CharacterBody3D = null
+    var best_score := INF
+    for who in _alive():
+        var score: float = ghost.global_position.distance_to(who.global_position)
+        var pace: float = Vector2(player.velocity.x, player.velocity.z).length() if who == player else float(who.pace)
+        if pace > 4.5:
+            score *= 0.6
+        if who.crouching:
+            score *= 1.5
+        if score < best_score:
+            best_score = score
+            best = who
+    if best != null:
+        ghost.player = best
+
+func _any_lit() -> bool:
+    if not online:
+        return ghost.lit()
+    var chosen: CharacterBody3D = ghost.player
+    var result := false
+    for who in _alive():
+        ghost.player = who
+        if ghost.lit():
+            result = true
+            break
+    ghost.player = chosen
+    return result
+
+func _at_exit() -> bool:
+    var goal: Vector3 = info["exit"]
+    if not online:
+        return player.global_position.distance_to(goal) < 2.4
+    for who in _alive():
+        if who.global_position.distance_to(goal) < 2.4:
+            return true
+    return false
+
+func _downed_friend() -> int:
+    for id in remotes:
+        var other: CharacterBody3D = remotes[id]
+        if other.get("downed") and player.global_position.distance_to(other.global_position) < 2.2:
+            return id
+    return 0
+
+func _damage() -> void:
+    if downed or finished:
+        return
+    health = maxf(health - 0.34, 0.0)
+    SaveManager.buzz(350)
+    if health <= 0.05:
+        health = 0.0
+        downed = true
+        player.downed = true
+        hud.show_message("KAMU JATUH!")
+    else:
+        hud.show_message("KAMU DICAKAR! Menjauh!")
+    _jumpscare(false)
+
+func _revive() -> void:
+    if not downed:
+        return
+    downed = false
+    player.downed = false
+    health = 0.66
+    hud.downed = false
+    hud.show_message("Kamu ditolong. Hati-hati.")
+
+func _use_door(from: Vector3) -> bool:
+    var door: Dictionary = builder.door_near(from)
+    if door.is_empty():
+        return false
+    if online and not authority:
+        Net.act("door", from)
+        return true
+    builder.toggle_door(from)
+    Net.event("door", [from, door["open"]])
+    return true
+
+func _host_take(id: String, who: int) -> void:
+    for target in _active_targets():
+        if target["id"] != id:
+            continue
+        used.append(id)
+        if props.has(id):
+            props[id].queue_free()
+            props.erase(id)
+        if target.get("wrong", false):
+            if who != 1 and remotes.has(who):
+                ghost.player = remotes[who]
+                target_timer = 3.0
+            _trap()
+            Net.event("msg", "ITU JEBAKAN! Dia datang!")
+        else:
+            var item := _item_of(target)
+            if not item.is_empty():
+                inventory.append(item)
+            _after_take(target)
+        _broadcast()
+        return
+
+# Permintaan dari teman (hanya di host).
+func net_act(from: int, kind: String, value: Variant) -> void:
+    if finished:
+        return
+    match kind:
+        "hello":
+            Net.event("world", _snapshot(), from)
+        "take":
+            _host_take(str(value), from)
+        "solve":
+            if current()["type"] == "puzzle" and value is Array:
+                solve_puzzle(value)
+        "door":
+            if value is Vector3:
+                _use_door(value)
+        "revive":
+            if int(value) == 1:
+                _revive()
+            else:
+                Net.event("revive", null, int(value))
+
+# Kabar dari host.
+func net_event(kind: String, value: Variant) -> void:
+    match kind:
+        "world":
+            _apply_world(value)
+        "msg":
+            sounds["scream"].play()
+            hud.show_message(str(value))
+        "hurt":
+            _damage()
+        "revive":
+            _revive()
+        "door":
+            var door: Dictionary = builder.door_near(value[0])
+            if not door.is_empty() and door["open"] != value[1]:
+                builder.toggle_door(value[0])
+                sounds["knock"].play()
+        "open":
+            builder.open_door(value)
+        "win":
+            _win()
+        "lose":
+            _lose(str(value[0]), str(value[1]))
+
+func _apply_world(world: Dictionary) -> void:
+    if finished:
+        return
+    var next := int(world["step"])
+    used = world["used"].duplicate()
+    inventory = world["inventory"].duplicate()
+    if next != step:
+        step = next
+        sounds["chime"].play()
+        _enter_step()
+    else:
+        for id in props.keys():
+            if used.has(id):
+                props[id].queue_free()
+                props.erase(id)
+        for target in _active_targets():
+            if not props.has(target["id"]):
+                _enter_step()
+                break
+    timer = float(world["timer"])
+
+func net_state(from: int, pos: Vector3, yaw: float, pitch: float, flags: int) -> void:
+    if remotes.has(from):
+        remotes[from].update_state(pos, yaw, pitch, flags)
+
+func net_ghost(value: Array) -> void:
+    ghost_sync = value
+
+func _follow_ghost(delta: float) -> void:
+    var before: Vector3 = ghost.global_position
+    var goal: Vector3 = ghost_sync[0]
+    var blend := minf(delta * 14.0, 1.0)
+    ghost.global_position = goal if before.distance_to(goal) > 4.0 else before.lerp(goal, blend)
+    var model: Node3D = ghost.model
+    model.rotation.y = lerp_angle(model.rotation.y, ghost_sync[1], blend)
+    model.rotation.x = ghost_sync[2]
+    model.position.y = lerpf(model.position.y, ghost_sync[3], blend)
+    model.scale = ghost_sync[4]
+    ghost.active = ghost_sync[5]
+    var moved: Vector3 = ghost.global_position - before
+    ghost.model.animate(delta, minf(Vector2(moved.x, moved.z).length(), 0.3))
+    if ghost.active:
+        builder.push_door(ghost.global_position)

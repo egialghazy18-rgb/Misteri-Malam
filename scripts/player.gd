@@ -19,6 +19,8 @@ var pitch := 0.0
 var stamina := 1.0
 var battery := 1.0
 var tired := false
+var downed := false
+var locked := false
 var step := 0.0
 var step_sound: AudioStreamPlayer
 
@@ -80,8 +82,10 @@ func _physics_process(delta: float) -> void:
     var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
     if mobile_move.length() > 0.08:
         input_dir = mobile_move
+    if locked:
+        input_dir = Vector2.ZERO
     var direction := transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)
-    var sprinting := (mobile_running or Input.is_action_pressed("sprint")) and not tired and not crouching and input_dir.length() > 0.1
+    var sprinting := (mobile_running or Input.is_action_pressed("sprint")) and not tired and not crouching and not downed and input_dir.length() > 0.1
     if sprinting:
         stamina = maxf(stamina - delta * 0.2, 0.0)
         tired = stamina <= 0.0
@@ -92,6 +96,8 @@ func _physics_process(delta: float) -> void:
     var speed := sprint_speed if sprinting else walk_speed
     if crouching:
         speed = walk_speed * 0.5
+    if downed:
+        speed = 0.7
     velocity.x = direction.x * speed
     velocity.z = direction.z * speed
     move_and_slide()
@@ -105,6 +111,8 @@ func _physics_process(delta: float) -> void:
         battery = minf(battery + delta / 60.0, 1.0)
 
     var eye := 0.95 if crouching else 1.55
+    if downed:
+        eye = 0.5
     if input_dir.length() > 0.1 and is_on_floor():
         step += delta * speed
         walk_cycle += delta * speed

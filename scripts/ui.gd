@@ -1,21 +1,26 @@
 extends RefCounted
+# Gaya UI: datar, gelap, satu warna aksen. Judul Anton, teks DM Sans.
 
-const RED := Color(0.88, 0.035, 0.075)
-const WHITE := Color(0.94, 0.92, 0.93)
-const MUTED := Color(0.69, 0.65, 0.68)
+const RED := Color(0.80, 0.12, 0.13)
+const WHITE := Color(0.91, 0.89, 0.86)
+const MUTED := Color(0.56, 0.54, 0.52)
+const LINE := Color(1, 1, 1, 0.10)
+const HEADING := preload("res://assets/fonts/Anton.ttf")
 
 static func style(bg: Color, border: Color) -> StyleBoxFlat:
     var s := StyleBoxFlat.new()
     s.bg_color = bg
     s.border_color = border
-    s.set_border_width_all(2)
-    s.set_corner_radius_all(8)
+    s.set_border_width_all(1)
+    s.set_corner_radius_all(2)
     s.set_content_margin_all(18)
     return s
 
 static func panel() -> PanelContainer:
     var p := PanelContainer.new()
-    p.add_theme_stylebox_override("panel", style(Color(0.018, 0.008, 0.015, 0.92), Color(0.66, 0.035, 0.075)))
+    var s := style(Color(0.035, 0.032, 0.034, 0.96), LINE)
+    s.set_content_margin_all(26)
+    p.add_theme_stylebox_override("panel", s)
     return p
 
 static func label(text: String, font_size: int, color: Color) -> Label:
@@ -27,22 +32,57 @@ static func label(text: String, font_size: int, color: Color) -> Label:
     l.add_theme_color_override("font_color", color)
     return l
 
+static func heading(text: String, font_size: int, color: Color = WHITE) -> Label:
+    var l := Label.new()
+    l.text = text
+    l.add_theme_font_override("font", HEADING)
+    l.add_theme_font_size_override("font_size", font_size)
+    l.add_theme_color_override("font_color", color)
+    return l
+
 static func button(caption: String, highlighted: bool = false) -> Button:
     var b := Button.new()
     b.text = caption
-    b.custom_minimum_size = Vector2(320, 58)
-    b.add_theme_font_size_override("font_size", 21)
-    b.add_theme_color_override("font_color", WHITE)
-    var normal := style(Color(0.35, 0.012, 0.045, 0.95) if highlighted else Color(0.025, 0.012, 0.02, 0.94), RED if highlighted else Color(0.39, 0.1, 0.15))
-    normal.set_content_margin_all(6)
+    b.custom_minimum_size = Vector2(320, 56)
+    b.add_theme_font_size_override("font_size", 20)
+    for key in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+        b.add_theme_color_override(key, WHITE)
+    var normal := style(RED.darkened(0.25) if highlighted else Color(1, 1, 1, 0.05), RED if highlighted else LINE)
+    normal.set_content_margin_all(8)
     var pressed: StyleBoxFlat = normal.duplicate()
-    pressed.bg_color = Color(0.5, 0.02, 0.06)
-    pressed.border_color = Color(1.0, 0.2, 0.25)
+    pressed.bg_color = RED
+    pressed.border_color = RED.lightened(0.2)
     b.add_theme_stylebox_override("normal", normal)
     b.add_theme_stylebox_override("hover", normal)
     b.add_theme_stylebox_override("pressed", pressed)
     b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-    b.add_theme_stylebox_override("disabled", style(Color(0.03, 0.025, 0.03, 0.7), Color(0.2, 0.15, 0.17)))
+    var off := style(Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.04))
+    off.set_content_margin_all(8)
+    b.add_theme_stylebox_override("disabled", off)
+    return b
+
+# Baris menu utama: teks saja, garis merah saat disentuh.
+static func menu_item(caption: String) -> Button:
+    var b := Button.new()
+    b.text = caption
+    b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    b.custom_minimum_size = Vector2(380, 56)
+    b.add_theme_font_override("font", HEADING)
+    b.add_theme_font_size_override("font_size", 32)
+    b.add_theme_color_override("font_color", Color(WHITE, 0.72))
+    for key in ["font_hover_color", "font_focus_color", "font_pressed_color"]:
+        b.add_theme_color_override(key, WHITE)
+    var idle := StyleBoxEmpty.new()
+    idle.content_margin_left = 20.0
+    var active := StyleBoxFlat.new()
+    active.bg_color = Color(RED, 0.16)
+    active.border_color = RED
+    active.border_width_left = 5
+    active.content_margin_left = 28.0
+    for key in ["normal", "focus", "disabled"]:
+        b.add_theme_stylebox_override(key, idle)
+    b.add_theme_stylebox_override("hover", active)
+    b.add_theme_stylebox_override("pressed", active)
     return b
 
 # Jendela di tengah layar; isi dimasukkan ke VBox yang dikembalikan.
@@ -52,7 +92,7 @@ static func modal(parent: Node, title: String) -> VBoxContainer:
     parent.add_child(root)
     var shade := ColorRect.new()
     shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    shade.color = Color(0, 0, 0, 0.78)
+    shade.color = Color(0, 0, 0, 0.82)
     root.add_child(shade)
     var center := CenterContainer.new()
     center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -63,5 +103,12 @@ static func modal(parent: Node, title: String) -> VBoxContainer:
     var box := VBoxContainer.new()
     box.add_theme_constant_override("separation", 14)
     frame.add_child(box)
-    box.add_child(label(title, 32, RED))
+    var head := heading(title, 34)
+    head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    box.add_child(head)
+    var rule := ColorRect.new()
+    rule.color = RED
+    rule.custom_minimum_size = Vector2(56, 3)
+    rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    box.add_child(rule)
     return box

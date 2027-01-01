@@ -7,6 +7,7 @@ signal flashlight_pressed
 signal pause_pressed
 signal crouch_pressed
 signal bag_pressed
+signal mic_pressed
 signal look_changed(delta: Vector2)
 
 const WHITE := Color(0.94, 0.92, 0.93)
@@ -45,6 +46,10 @@ var health := 1.0
 var crouching := false
 var flash_on := true
 var icons := {}
+var online := false
+var mic_on := true
+var downed := false
+var team: Array = []  # [teks, warna]
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -107,9 +112,12 @@ func _pause_center() -> Vector2:
 func _bag_center() -> Vector2:
     return Vector2(size.x - 72, 70)
 
+func _mic_center() -> Vector2:
+    return Vector2(size.x - 72, 180)
+
 func _text(pos: Vector2, text: String, font_size: int, color: Color, width: float = -1.0, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
-    draw_string_outline(ThemeDB.fallback_font, pos, text, align, width, font_size, 5, Color(0, 0, 0, color.a * 0.8))
-    draw_string(ThemeDB.fallback_font, pos, text, align, width, font_size, color)
+    draw_string_outline(get_theme_default_font(), pos, text, align, width, font_size, 5, Color(0, 0, 0, color.a * 0.8))
+    draw_string(get_theme_default_font(), pos, text, align, width, font_size, color)
 
 func _round(center: Vector2, radius: float, icon: String, label: String, lit: bool) -> void:
     var outer := radius * 1.14
@@ -157,6 +165,23 @@ func _draw() -> void:
     draw_rect(Rect2(pc + Vector2(-13, -17), Vector2(9, 34)), WHITE)
     draw_rect(Rect2(pc + Vector2(5, -17), Vector2(9, 34)), WHITE)
     _round(_bag_center(), 44, "tas", "", false)
+
+    if online:
+        var mc := _mic_center()
+        _round(mc, 38, "", "", mic_on)
+        draw_circle(mc + Vector2(0, -10), 8, WHITE)
+        draw_rect(Rect2(mc + Vector2(-8, -10), Vector2(16, 12)), WHITE)
+        draw_circle(mc + Vector2(0, 2), 8, WHITE)
+        draw_arc(mc + Vector2(0, 1), 15, 0.0, PI, 20, WHITE, 3.0, true)
+        draw_line(mc + Vector2(0, 16), mc + Vector2(0, 23), WHITE, 3.0)
+        if not mic_on:
+            draw_line(mc + Vector2(-18, -18), mc + Vector2(18, 20), RED, 5.0, true)
+        var row := 240.0
+        for entry in team:
+            _text(Vector2(24, row), entry[0], 17, entry[1])
+            row += 26.0
+        if downed:
+            _text(Vector2(0, size.y * 0.62), "KAMU JATUH. Tunggu teman menolong.", 30, Color(1.0, 0.4, 0.35), size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
     # Kotak tujuan
     draw_texture_rect(icons["panel"], Rect2(24, 118, 470, 92), false)
@@ -228,6 +253,8 @@ func _touch_start(index: int, pos: Vector2) -> void:
         pause_pressed.emit()
     elif pos.distance_to(_bag_center()) < 58:
         bag_pressed.emit()
+    elif online and pos.distance_to(_mic_center()) < 54:
+        mic_pressed.emit()
     elif pos.distance_to(_joy_center()) < 160 and joy_pointer == -1:
         joy_pointer = index
         _update_joy(pos)

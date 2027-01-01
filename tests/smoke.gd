@@ -9,6 +9,11 @@ func _ready() -> void:
     lobby._settings()
     lobby._guide()
     lobby._about()
+    lobby._multiplayer()
+    assert(Net.host())
+    lobby._multiplayer()
+    await get_tree().create_timer(1.2).timeout
+    Net.leave()
     lobby.queue_free()
     for i in 4:
         SaveManager.map_id = i
@@ -78,6 +83,39 @@ func _ready() -> void:
         game.queue_free()
         get_tree().paused = false
         await get_tree().process_frame
+    await _online()
     SaveManager.clear_save()
     print("SMOKE OK")
     get_tree().quit()
+
+# Main bersama: host sungguhan dengan satu teman tiruan.
+func _online() -> void:
+    SaveManager.map_id = 0
+    assert(Net.host())
+    Net.started = true
+    Net.players[2] = {"name": "Teman", "gender": 1}
+    var game: Node = load("res://scenes/gameplay.tscn").instantiate()
+    game.process_mode = Node.PROCESS_MODE_PAUSABLE
+    add_child(game)
+    game.finish_dialog()
+    assert(game.remotes.has(2))
+    game.net_state(2, game.info["spawn"] + Vector3(1, 0, 0), 0.0, 0.0, 5)
+    await get_tree().create_timer(1.2).timeout
+    game.pause_game()
+    assert(not get_tree().paused)
+    game.resume_game()
+    game.net_state(2, game.player.global_position, 0.0, 0.0, 4)
+    await get_tree().process_frame
+    game.interact()
+    game._damage()
+    game._revive()
+    var first: Dictionary = game._active_targets()[0]
+    game.net_act(2, "take", first["id"])
+    assert(game.used.has(first["id"]))
+    game.net_event("world", game._snapshot())
+    Net.players.erase(2)
+    Net.players_changed.emit()
+    assert(game.remotes.is_empty())
+    game.queue_free()
+    await get_tree().process_frame
+    Net.leave()

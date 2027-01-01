@@ -28,8 +28,10 @@ var film := true
 var hands := true
 var vibrate := true
 var brightness := 1.0
+var player_name := "Pemain"
+var gender := 0
 
-const EXTRA := ["quality", "fps", "show_fps", "res_scale", "density", "view", "film", "hands", "vibrate", "brightness"]
+const EXTRA := ["quality", "fps", "show_fps", "res_scale", "density", "view", "film", "hands", "vibrate", "brightness", "player_name", "gender"]
 
 func _ready() -> void:
     var cfg := ConfigFile.new()
