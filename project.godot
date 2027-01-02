@@ -14,6 +14,7 @@ config/description="Co-op horror survival prototype. First milestone: playable s
 
 [autoload]
 SaveManager="*res://scripts/save_manager.gd"
+Net="*res://scripts/net.gd"
 
 [display]
 window/size/viewport_width=1280
