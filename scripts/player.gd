@@ -50,6 +50,7 @@ func _ready() -> void:
     body.build(SaveManager.gender, " ")
     body.tag.visible = false
     body.plain()
+    _add_dust()
     body.material.set_shader_parameter("studio", 0.7)  # isian cahaya agar tidak siluet
     var layer := CanvasLayer.new()
     layer.layer = 5
@@ -59,6 +60,32 @@ func _ready() -> void:
     layer.add_child(pov_button)
     pov_button.position = Vector2(get_viewport().get_visible_rect().size.x - 420, 24)
     step_sound = Audio.player(self, "step", -10.0)
+
+# Debu melayang di sekitar pemain supaya udara terasa hidup.
+func _add_dust() -> void:
+    var mat := StandardMaterial3D.new()
+    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+    mat.albedo_color = Color(0.85, 0.78, 0.62, 0.22)
+    var quad := QuadMesh.new()
+    quad.size = Vector2(0.014, 0.014)
+    quad.material = mat
+    var dust := CPUParticles3D.new()
+    dust.mesh = quad
+    dust.amount = 60
+    dust.lifetime = 7.0
+    dust.preprocess = 7.0
+    dust.local_coords = false
+    dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+    dust.emission_box_extents = Vector3(3.5, 1.4, 3.5)
+    dust.direction = Vector3(1, 0, 0)
+    dust.spread = 180.0
+    dust.gravity = Vector3(0, -0.01, 0)
+    dust.initial_velocity_min = 0.02
+    dust.initial_velocity_max = 0.08
+    add_child(dust)
+    dust.position.y = 1.4
 
 func toggle_view() -> void:
     third_person = not third_person
@@ -87,6 +114,8 @@ func _update_view() -> void:
         if hit:
             goal = eye.lerp(hit.position, 0.85)
     view_cam.global_position = goal
+    var breath := Time.get_ticks_msec() * 0.0016
+    view_cam.rotation = Vector3(sin(breath) * 0.004, cos(breath * 0.5) * 0.003, 0.0)
 
 func set_yaw(value: float) -> void:
     yaw = value

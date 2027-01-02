@@ -26,9 +26,10 @@ vec3 grade(vec3 c) {
     c = clamp(c * (2.35 * c + 0.14) / (c * (2.2 * c + 0.78) + 0.15), 0.0, 1.0);
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     // Bayangan dipudarkan sedikit, warna terang tetap hidup.
-    c = mix(vec3(l), c, mix(0.74, 1.08, smoothstep(0.01, 0.3, l)));
-    c *= mix(vec3(0.74, 1.02, 1.2), vec3(1.13, 0.99, 0.82), smoothstep(0.012, 0.32, l));
+    c = mix(vec3(l), c, mix(0.68, 1.04, smoothstep(0.01, 0.3, l)));
+    c *= mix(vec3(0.82, 1.0, 1.13), vec3(1.1, 1.0, 0.86), smoothstep(0.012, 0.32, l));
     // Hitam tidak mati total, khas film.
     c += vec3(0.0006, 0.0022, 0.0032) * (1.0 - smoothstep(0.0, 0.08, l));
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.18);  // kontras sinematik lembut
     return max(c, vec3(0.0));
 }
