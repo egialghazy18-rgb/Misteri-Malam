@@ -724,7 +724,7 @@ func _sync_avatars() -> void:
         var other := Avatar.new()
         add_child(other)
         other.build(int(data["gender"]), str(data["name"]))
-    other.plain()
+        other.plain()
         other.position = info["spawn"]
         other.target = info["spawn"]
         remotes[id] = other
