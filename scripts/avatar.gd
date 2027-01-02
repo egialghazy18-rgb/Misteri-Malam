@@ -59,6 +59,18 @@ func build(gender: int, player_name: String) -> void:
     tag.position.y = 2.1
     add_child(tag)
 
+# Di dalam game: warna asli model tanpa shader senter (di HP hasilnya hitam polos).
+func plain() -> void:
+    var flat := StandardMaterial3D.new()
+    flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    flat.cull_mode = BaseMaterial3D.CULL_DISABLED
+    flat.vertex_color_use_as_albedo = true
+    flat.vertex_color_is_srgb = true
+    flat.albedo_color = Color(0.85, 0.82, 0.78)
+    for item in find_children("*", "MeshInstance3D", true, false):
+        if item.material_override == material:
+            item.material_override = flat
+
 func update_state(pos: Vector3, yaw: float, pitch: float, flags: int) -> void:
     if pos.distance_to(target) > 6.0:
         position = pos

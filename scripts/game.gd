@@ -544,12 +544,19 @@ func open_bag() -> void:
     for i in maxi(8, ceili(inventory.size() / 4.0) * 4):
         var filled := i < inventory.size()
         var slot := UI.button(str(inventory[i]["name"]) if filled else "")
-        slot.custom_minimum_size = Vector2(170, 120)
+        slot.custom_minimum_size = Vector2(180, 175)
         slot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         slot.add_theme_font_size_override("font_size", 18)
         var frame := UI.style(Color(0.13, 0.11, 0.09, 0.95) if filled else Color(1, 1, 1, 0.03), Color(0.85, 0.72, 0.42) if filled else UI.LINE)
         for state in ["normal", "hover", "pressed", "disabled"]:
             slot.add_theme_stylebox_override(state, frame)
+        if filled:
+            var kind: String = "book" if inventory[i].has("pages") else str(inventory[i].get("prop", "paper"))
+            var path := "res://assets/items/%s.png" % kind
+            slot.icon = load(path if ResourceLoader.exists(path) else "res://assets/items/paper.png")
+            slot.expand_icon = true
+            slot.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+            slot.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
         slot.disabled = not filled
         if filled:
             slot.pressed.connect(_examine.bind(inventory[i]))
@@ -717,6 +724,7 @@ func _sync_avatars() -> void:
         var other := Avatar.new()
         add_child(other)
         other.build(int(data["gender"]), str(data["name"]))
+    other.plain()
         other.position = info["spawn"]
         other.target = info["spawn"]
         remotes[id] = other

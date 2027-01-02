@@ -49,6 +49,7 @@ func _ready() -> void:
     add_child(body)
     body.build(SaveManager.gender, " ")
     body.tag.visible = false
+    body.plain()
     body.material.set_shader_parameter("studio", 0.7)  # isian cahaya agar tidak siluet
     var layer := CanvasLayer.new()
     layer.layer = 5
