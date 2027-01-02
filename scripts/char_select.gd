@@ -8,6 +8,11 @@ var preview: Node3D
 var cards: Array[Button] = []
 var title: Label
 var choice := 0
+var cache := {}
+var view: SubViewport
+var about: Label
+var flash: ColorRect
+const ABOUT := ["Anak kota yang nekat.\nDatang mencari kebenaran.", "Pemberani dan teliti.\nTak mudah ditakuti.", "Bekas petugas lapangan.\nSiap untuk yang terburuk."]
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -40,15 +45,14 @@ func _ready() -> void:
     add_child(frame)
     frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     frame.gui_input.connect(_drag)
-    var view := SubViewport.new()
+    view = SubViewport.new()
     view.own_world_3d = true
     view.transparent_bg = true
-    view.msaa_3d = Viewport.MSAA_2X
     frame.add_child(view)
     stage = Node3D.new()
     view.add_child(stage)
     var camera := Camera3D.new()
-    camera.position = Vector3(0, 1.0, -3.7)
+    camera.position = Vector3(0.45, 1.0, -3.7)
     camera.rotation.y = PI
     camera.fov = 38.0
     stage.add_child(camera)
@@ -59,39 +63,56 @@ func _ready() -> void:
     _disc(0.85, -0.06, Color(0.09, 0.075, 0.07))
     _disc(0.92, -0.075, Color(0.62, 0.48, 0.24))
     _disc(1.5, -0.12, Color(0.035, 0.03, 0.03))
+    # Potret besar di kiri, deretan karakter di bawah.
     var panel := UI.panel()
     add_child(panel)
     panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-    panel.offset_left = 36.0
-    panel.offset_top = 36.0
-    panel.offset_bottom = -36.0
-    panel.offset_right = 336.0
+    panel.offset_left = 32.0
+    panel.offset_top = 28.0
+    panel.offset_bottom = -132.0
+    panel.offset_right = 412.0
     var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", 14)
     panel.add_child(column)
-    column.add_child(UI.label("PILIH KARAKTER", 20, UI.MUTED))
-    title = UI.label("", 46, Color(0.92, 0.78, 0.48))
+    var portrait := SubViewportContainer.new()
+    portrait.stretch = true
+    portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    column.add_child(portrait)
+    var close := SubViewport.new()
+    close.world_3d = view.find_world_3d()
+    portrait.add_child(close)
+    var face := Camera3D.new()
+    face.position = Vector3(0.0, 1.48, -1.25)
+    face.rotation.y = PI
+    face.fov = 36.0
+    close.add_child(face)
+    face.current = true
+    title = UI.label("", 54, Color(0.95, 0.8, 0.48))
     column.add_child(title)
+    about = UI.label("", 18, UI.MUTED)
+    column.add_child(about)
+    var row := HBoxContainer.new()
+    row.alignment = BoxContainer.ALIGNMENT_CENTER
+    row.add_theme_constant_override("separation", 12)
+    add_child(row)
+    row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+    row.offset_top = -108.0
+    row.offset_bottom = -20.0
     for i in Avatar.NAMES.size():
         var card := UI.button(Avatar.NAMES[i])
-        card.custom_minimum_size = Vector2(240, 64)
+        card.custom_minimum_size = Vector2(150, 88)
         card.pressed.connect(_show.bind(i))
-        column.add_child(card)
+        row.add_child(card)
         cards.append(card)
-    var done := UI.button("PAKAI KARAKTER", true)
-    done.custom_minimum_size = Vector2(300, 68)
+    var done := UI.button("PAKAI ▶", true)
+    done.custom_minimum_size = Vector2(240, 88)
     done.pressed.connect(_confirm)
-    add_child(done)
-    done.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-    done.offset_left = -336.0
-    done.offset_right = -36.0
-    done.offset_top = -104.0
-    done.offset_bottom = -36.0
-    var hint := UI.label("Geser untuk memutar", 18, UI.MUTED)
-    add_child(hint)
-    hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-    hint.offset_top = -40.0
-    hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    row.add_child(done)
+    flash = ColorRect.new()
+    flash.color = Color(1.0, 0.75, 0.4, 0.0)
+    flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(flash)
+    flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     preload("res://scripts/ui.gd").fade_in(self, 0.5)
     _show(choice)
 
@@ -112,17 +133,25 @@ func _disc(radius: float, y: float, color: Color) -> void:
 func _show(index: int) -> void:
     choice = clampi(index, 0, Avatar.NAMES.size() - 1)
     if is_instance_valid(preview):
-        preview.queue_free()
-    preview = Avatar.new()
-    stage.add_child(preview)
-    preview.build(choice, "")
-    preview.material.set_shader_parameter("studio", 1.0)
-    preview.torch.visible = false
-    if preview.anim != null and preview.anim.has_animation("gerak/idle"):
-        preview.anim.play("gerak/idle")
+        preview.visible = false
+    if not cache.has(choice):
+        var made := Avatar.new()
+        stage.add_child(made)
+        made.build(choice, "")
+        made.material.set_shader_parameter("studio", 1.0)
+        made.torch.visible = false
+        if made.anim != null and made.anim.has_animation("gerak/idle"):
+            made.anim.play("gerak/idle")
+        cache[choice] = made
+    preview = cache[choice]
+    preview.visible = true
+    preview.rotation.y = 0.0
+    about.text = ABOUT[choice]
+    flash.color.a = 0.25
+    flash.create_tween().tween_property(flash, "color:a", 0.0, 0.3)
     title.text = Avatar.NAMES[choice]
     for i in cards.size():
-        cards[i].modulate = Color.WHITE if i == choice else Color(0.6, 0.6, 0.6)
+        cards[i].modulate = Color(1.35, 1.15, 0.75) if i == choice else Color(0.55, 0.55, 0.55)
 
 func _drag(event: InputEvent) -> void:
     if event is InputEventMouseMotion and event.button_mask != 0:
@@ -130,7 +159,7 @@ func _drag(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
     if is_instance_valid(preview):
-        preview.rotation.y += delta * 0.25
+        preview.rotation.y = lerp_angle(preview.rotation.y, sin(Time.get_ticks_msec() * 0.0006) * 0.35, delta)
 
 func _confirm() -> void:
     SaveManager.gender = choice

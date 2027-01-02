@@ -20,6 +20,11 @@ func _ready() -> void:
     get_tree().paused = false
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     _build_menu()
+    # Muat model karakter di latar belakang supaya layar pilih tidak patah-patah.
+    for model in ["cowok", "cewek", "cowok2"]:
+        var path := "res://assets/chars/%s.fbx" % model
+        if ResourceLoader.exists(path):
+            ResourceLoader.load_threaded_request(path)
     var wait := 0.25
     for item in find_children("*", "Button", true, false):
         item.modulate.a = 0.0

@@ -91,12 +91,15 @@ func _load_mixamo(gender: int) -> void:
         for i in mesh.mesh.get_surface_count():
             var source = mesh.mesh.surface_get_material(i)
             if source is BaseMaterial3D:
-                var flat: BaseMaterial3D = source.duplicate()
-                flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-                flat.albedo_color = Color(0.75, 0.72, 0.68)
-                mesh.set_surface_override_material(i, flat)
+                var look := ShaderMaterial.new()
+                look.shader = load("res://shaders/mixamo.gdshader")
+                if source.albedo_texture != null:
+                    look.set_shader_parameter("tex", source.albedo_texture)
+                look.set_shader_parameter("tint", source.albedo_color)
+                mesh.set_surface_override_material(i, look)
     if not ResourceLoader.exists("res://assets/chars/idle.fbx"):
-        _arms_down(model)
+        _setup_bones(model)
+        return
     var players := model.find_children("*", "AnimationPlayer", true, false)
     if players.is_empty():
         return
@@ -135,20 +138,56 @@ func _fit_height(model: Node3D, height: float) -> void:
         model.scale = Vector3.ONE * s
         model.position.y = -low * s
 
-# Tanpa animasi, model Mixamo berdiri pose T: turunkan lengannya.
-func _arms_down(model: Node) -> void:
+# Tanpa file animasi: tulang digerakkan lewat kode (napas, ayun, jalan).
+var bones: Array = []  # [skeleton, nama, indeks, turunan_lengan]
+var clock := 0.0
+
+func _setup_bones(model: Node) -> void:
+    var wanted := ["Spine1", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm"]
     for skel in model.find_children("*", "Skeleton3D", true, false):
-        for i in skel.get_bone_count():
-            var bone: String = skel.get_bone_name(i)
-            var kids: PackedInt32Array = skel.get_bone_children(i)
-            if kids.is_empty() or not (bone.ends_with("LeftArm") or bone.ends_with("RightArm")):
-                continue
-            var pose: Transform3D = skel.get_bone_global_pose(i)
-            var along: Vector3 = (skel.get_bone_global_pose(kids[0]).origin - pose.origin).normalized()
-            var turn := Quaternion(along, Vector3(signf(along.x) * 0.14, -1.0, 0.0).normalized())
-            var parent: Transform3D = skel.get_bone_global_pose(skel.get_bone_parent(i))
-            var local := parent.basis.orthonormalized().inverse() * (Basis(turn) * pose.basis.orthonormalized())
-            skel.set_bone_pose_rotation(i, local.get_rotation_quaternion())
+        var drop := {}
+        for part in wanted:
+            for i in skel.get_bone_count():
+                if not str(skel.get_bone_name(i)).ends_with(part):
+                    continue
+                var turn := Quaternion.IDENTITY
+                var side: String = "L" if part.begins_with("Left") else "R"
+                var kids: PackedInt32Array = skel.get_bone_children(i)
+                if part.ends_with("Arm") and not part.ends_with("ForeArm") and not kids.is_empty():
+                    var along: Vector3 = (skel.get_bone_global_rest(kids[0]).origin - skel.get_bone_global_rest(i).origin).normalized()
+                    turn = Quaternion(along, Vector3(signf(along.x) * 0.14, -1.0, 0.0).normalized())
+                    drop[side] = turn
+                elif part.ends_with("ForeArm"):
+                    turn = drop.get(side, Quaternion.IDENTITY)
+                bones.append([skel, part, i, turn])
+                break
+
+func _animate(delta: float) -> void:
+    clock += delta
+    var gait := clampf(pace / 3.0, 0.0, 1.0)
+    var breath := sin(clock * 1.9)
+    for item in bones:
+        var skel: Skeleton3D = item[0]
+        var part: String = item[1]
+        var index: int = item[2]
+        var turn: Quaternion = item[3]
+        var p := phase + (0.0 if part.begins_with("Left") else PI)
+        var basis_turn := Basis(turn)
+        var spin := Basis.IDENTITY
+        if part == "Spine1":
+            spin = Basis(Vector3.RIGHT, breath * 0.025 + 0.07 * gait)
+        elif part.ends_with("UpLeg"):
+            spin = Basis(Vector3.RIGHT, -sin(p) * 0.6 * gait)
+        elif part.ends_with("ForeArm"):
+            spin = basis_turn.inverse() * Basis(Vector3.RIGHT, -0.18 - 0.35 * gait + breath * 0.04) * basis_turn
+        elif part.ends_with("Leg"):
+            spin = Basis(Vector3.RIGHT, maxf(cos(p), 0.0) * 0.9 * gait)
+        else:
+            spin = Basis(Vector3.RIGHT, sin(p) * 0.45 * gait + breath * 0.025) * basis_turn
+        var parent := skel.get_bone_parent(index)
+        var base := skel.get_bone_global_rest(parent).basis.orthonormalized() if parent >= 0 else Basis.IDENTITY
+        var local := base.inverse() * spin * skel.get_bone_global_rest(index).basis.orthonormalized()
+        skel.set_bone_pose_rotation(index, local.get_rotation_quaternion())
 
 func _play_mixamo() -> void:
     if anim == null:
@@ -168,6 +207,7 @@ func update_state(pos: Vector3, yaw: float, pitch: float, flags: int) -> void:
     downed = flags & 4 != 0
 
 func _process(delta: float) -> void:
+    _animate(delta)
     if rig == null or nick == "":
         return
     var before := position
