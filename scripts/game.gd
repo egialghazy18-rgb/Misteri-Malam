@@ -512,7 +512,23 @@ func show_dialog(lines: Array, done: Callable = Callable(), index: int = 0) -> v
         sounds["static"].play()
     _speak(line[1])
 
+var voice_player: AudioStreamPlayer
+
+func _stop_voice() -> void:
+    if is_instance_valid(voice_player):
+        voice_player.stop()
+
 func _speak(text: String) -> void:
+    _stop_voice()
+    var file := "res://assets/voice/%s.mp3" % text.md5_text()
+    if ResourceLoader.exists(file):
+        if not is_instance_valid(voice_player):
+            voice_player = AudioStreamPlayer.new()
+            voice_player.process_mode = Node.PROCESS_MODE_ALWAYS
+            add_child(voice_player)
+        voice_player.stream = load(file)
+        voice_player.play()
+        return
     if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
         var voices := DisplayServer.tts_get_voices_for_language("id")
         DisplayServer.tts_stop()
@@ -522,6 +538,7 @@ func _speak(text: String) -> void:
 func finish_dialog() -> void:
     if not is_instance_valid(overlay):
         return
+    _stop_voice()
     if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
         DisplayServer.tts_stop()
     var done := dialog_done
