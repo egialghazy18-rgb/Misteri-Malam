@@ -533,11 +533,31 @@ func finish_dialog() -> void:
 func open_bag() -> void:
     if finished or busy or get_tree().paused:
         return
-    var buttons: Array = []
-    for item in inventory:
-        buttons.append([item["name"], _examine.bind(item)])
-    buttons.append(["TUTUP", resume_game])
-    _show_overlay("TAS", "Ketuk barang untuk memeriksanya." if not inventory.is_empty() else "Tas masih kosong.", buttons, 2)
+    var box := UI.modal(_freeze(), "TAS")
+    box.add_child(UI.label("%d barang. Ketuk untuk memeriksa." % inventory.size(), 17, UI.MUTED))
+    var grid := GridContainer.new()
+    grid.columns = 4
+    grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    grid.add_theme_constant_override("h_separation", 12)
+    grid.add_theme_constant_override("v_separation", 12)
+    box.add_child(grid)
+    for i in maxi(8, ceili(inventory.size() / 4.0) * 4):
+        var filled := i < inventory.size()
+        var slot := UI.button(str(inventory[i]["name"]) if filled else "")
+        slot.custom_minimum_size = Vector2(170, 120)
+        slot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        slot.add_theme_font_size_override("font_size", 18)
+        var frame := UI.style(Color(0.13, 0.11, 0.09, 0.95) if filled else Color(1, 1, 1, 0.03), Color(0.85, 0.72, 0.42) if filled else UI.LINE)
+        for state in ["normal", "hover", "pressed", "disabled"]:
+            slot.add_theme_stylebox_override(state, frame)
+        slot.disabled = not filled
+        if filled:
+            slot.pressed.connect(_examine.bind(inventory[i]))
+        grid.add_child(slot)
+    var close := UI.button("TUTUP", true)
+    close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    close.pressed.connect(resume_game)
+    box.add_child(close)
 
 func _examine(item: Dictionary) -> void:
     _open_item(item, open_bag)

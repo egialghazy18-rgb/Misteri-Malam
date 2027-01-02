@@ -12,6 +12,7 @@ var body: VBoxContainer
 var preview: Node3D
 var stage: Node3D
 var connect_time := 0.0
+var draft := ""
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -19,6 +20,19 @@ func _ready() -> void:
     back.color = Color(0.028, 0.027, 0.03)
     back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(back)
+    var art := TextureRect.new()
+    art.texture = load("res://assets/menu_background.png")
+    art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+    art.modulate = Color(0.75, 0.72, 0.7)
+    art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(art)
+    art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var veil := ColorRect.new()
+    veil.color = Color(0, 0, 0, 0.35)
+    veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(veil)
+    veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var margin := MarginContainer.new()
     margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     for side in ["left", "right", "top", "bottom"]:
@@ -179,24 +193,79 @@ func _join(ip: String) -> void:
         connect_time = 8.0
     _refresh()
 
+func _card(text: String, parent: Node, action: Callable, on: bool, size: Vector2) -> void:
+    var b := UI.button(text, on)
+    b.custom_minimum_size = size
+    b.clip_text = true
+    b.disabled = not action.is_valid()
+    if action.is_valid():
+        b.pressed.connect(action)
+    parent.add_child(b)
+
+func _row(parent: Node = null) -> HBoxContainer:
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 10)
+    (parent if parent != null else body).add_child(row)
+    return row
+
 func _room_page() -> void:
-    if Net.is_host:
-        var ips: Array = Net.local_ips()
-        _text("Alamat ruang: %s" % (", ".join(PackedStringArray(ips)) if not ips.is_empty() else "WiFi belum tersambung"), 18, UI.MUTED)
-    for id in Net.players:
-        var p: Dictionary = Net.players[id]
-        _text("%s  /  %s%s%s" % [p["name"], GENDERS[p["gender"]], "  (host)" if id == 1 else "", "  (kamu)" if id == Net.me() else ""], 22, UI.WHITE)
-    var place: String = SaveManager.MAPS[Net.map_id]["name"]
-    var level: String = SaveManager.DIFFICULTIES[Net.difficulty]
-    if Net.is_host:
-        var row := HBoxContainer.new()
-        body.add_child(row)
-        _button(place, _next_place, false, row)
-        _button("KESULITAN: " + level, _next_level, false, row)
-        _button("MULAI", Net.start_game, true)
+    var host := Net.is_host
+    var ips: Array = Net.local_ips()
+    var code: String = ips[0] if host and not ips.is_empty() else ""
+    var top := _row()
+    _card("Map\n" + SaveManager.MAPS[Net.map_id]["name"], top, _next_place if host else Callable(), false, Vector2(270, 76))
+    _card("Level\n" + SaveManager.DIFFICULTIES[Net.difficulty], top, _next_level if host else Callable(), false, Vector2(270, 76))
+    var slots := _row()
+    var ids: Array = Net.players.keys()
+    for i in Net.MAX_PLAYERS:
+        if i < ids.size():
+            var p: Dictionary = Net.players[ids[i]]
+            var ok: bool = ids[i] == 1 or p.get("ready", false)
+            var state := "Host" if ids[i] == 1 else ("Siap" if ok else "Belum siap")
+            _card("%s\n%s\n%s" % [p["name"], GENDERS[p["gender"]], state], slots, Callable(), ok, Vector2(132, 112))
+        else:
+            _card("+\nAjak", slots, _share.bind(code) if host else Callable(), false, Vector2(132, 112))
+    var mine: bool = Net.players.get(Net.me(), {}).get("ready", false)
+    var first := _row()
+    if host:
+        _card("MULAI" if Net.all_ready() else "Menunggu siap", first, Net.start_game if Net.all_ready() else Callable(), true, Vector2(270, 60))
     else:
-        _text("%s  /  %s\nMenunggu host memulai..." % [place, level], 19, UI.MUTED)
+        _card("BATAL SIAP" if mine else "SIAP", first, Net.set_player.bind(SaveManager.gender, not mine), true, Vector2(270, 60))
+    _card("Mic mati" if Net.muted else "Mic nyala", first, _mic, false, Vector2(270, 60))
+    var second := _row()
+    _card("Bagikan kode", second, _share.bind(code) if host else Callable(), false, Vector2(270, 56))
+    _card("Ganti karakter", second, _swap.bind(mine), false, Vector2(270, 56))
+    if code != "":
+        _text("Kode ruang: " + code, 16, UI.MUTED)
+    _text("\n".join(PackedStringArray(Net.chat.slice(-4))), 16, UI.WHITE)
+    var send := _row()
+    var input := LineEdit.new()
+    input.placeholder_text = "Tulis pesan"
+    input.max_length = 80
+    input.text = draft
+    input.custom_minimum_size = Vector2(420, 50)
+    input.text_changed.connect(func(v: String) -> void: draft = v)
+    send.add_child(input)
+    _card("Kirim", send, _send, false, Vector2(120, 50))
     _button("KELUAR RUANG", _reset)
+
+func _send() -> void:
+    var text := draft
+    draft = ""
+    Net.say(text)
+
+func _share(code: String) -> void:
+    DisplayServer.clipboard_set(code)
+
+func _mic() -> void:
+    Net.muted = not Net.muted
+    _refresh()
+
+func _swap(ready: bool) -> void:
+    SaveManager.gender = 1 - SaveManager.gender
+    SaveManager.save_settings()
+    _show_character()
+    Net.set_player(SaveManager.gender, ready)
 
 func _reset() -> void:
     Net.leave()

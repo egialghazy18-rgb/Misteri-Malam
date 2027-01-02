@@ -7,7 +7,11 @@ const Audio := preload("res://scripts/audio.gd")
 @export var touch_sensitivity := 0.0035
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
-var camera: Camera3D
+var camera: Camera3D  # mata: dipakai senter, interaksi, hantu
+var view_cam: Camera3D
+var body: Node3D
+var third_person := true
+var pov_button: Button
 var flash_on := true
 var crouching := false
 var flicker := false
@@ -36,8 +40,50 @@ func _ready() -> void:
     camera.position = Vector3(0, 1.55, 0)
     camera.fov = 75
     add_child(camera)
-    camera.current = true
+    view_cam = Camera3D.new()
+    view_cam.fov = 72
+    camera.add_child(view_cam)
+    view_cam.current = true
+    body = preload("res://scripts/avatar.gd").new()
+    body.top_level = true
+    add_child(body)
+    body.build(SaveManager.gender, " ")
+    body.tag.visible = false
+    var layer := CanvasLayer.new()
+    layer.layer = 5
+    add_child(layer)
+    pov_button = preload("res://scripts/ui.gd").button("POV")
+    pov_button.custom_minimum_size = Vector2(100, 56)
+    layer.add_child(pov_button)
+    pov_button.position = Vector2(get_viewport().get_visible_rect().size.x - 340, 18)
     step_sound = Audio.player(self, "step", -10.0)
+
+func toggle_view() -> void:
+    third_person = not third_person
+
+func _input(event: InputEvent) -> void:
+    if pov_button.visible and event is InputEventScreenTouch and event.pressed and pov_button.get_global_rect().has_point(event.position):
+        toggle_view()
+        get_viewport().set_input_as_handled()
+    elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_V:
+        toggle_view()
+
+func _update_view() -> void:
+    pov_button.visible = not locked
+    body.visible = third_person
+    var flags := (1 if flash_on else 0) | (2 if crouching else 0) | (4 if downed else 0)
+    body.update_state(global_position, yaw, pitch, flags)
+    body.tag.visible = false
+    view_cam.far = camera.far
+    var eye := camera.global_position
+    var goal := eye
+    if third_person:
+        goal = camera.global_transform * Vector3(0.45, 0.2, 2.1)
+        var ray := PhysicsRayQueryParameters3D.create(eye, goal, 0xFFFFFFFF, [get_rid()])
+        var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+        if hit:
+            goal = eye.lerp(hit.position, 0.85)
+    view_cam.global_position = goal
 
 func set_yaw(value: float) -> void:
     yaw = value
@@ -71,6 +117,7 @@ func _unhandled_input(event: InputEvent) -> void:
         toggle_flashlight()
 
 func _process(_delta: float) -> void:
+    _update_view()
     var t := camera.global_transform
     RenderingServer.global_shader_parameter_set("flash_pos", t.origin)
     RenderingServer.global_shader_parameter_set("flash_dir", -t.basis.z)

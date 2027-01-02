@@ -18,6 +18,8 @@ var rooms := {}    # ip -> {name, count, map, seen}
 var map_id := 0
 var difficulty := 1
 var reason := ""
+var muted := false
+var chat: Array = []
 var game: Node = null
 var voice: Node
 var udp: PacketPeerUDP
@@ -95,6 +97,7 @@ func leave() -> void:
     is_host = false
     started = false
     players = {}
+    chat = []
     reason = ""
 
 func _drop(text: String) -> void:
@@ -184,6 +187,36 @@ func _begin(map: int, level: int, list: Dictionary) -> void:
     get_tree().paused = false
     get_tree().change_scene_to_file.call_deferred("res://scenes/gameplay.tscn")
 
+@rpc("any_peer", "call_local", "reliable")
+func _say(text: String) -> void:
+    var id := multiplayer.get_remote_sender_id()
+    if players.has(id):
+        chat.append("%s: %s" % [players[id]["name"], text.left(80)])
+        chat = chat.slice(-9)
+        players_changed.emit()
+
+func say(text: String) -> void:
+    if active and text.strip_edges() != "":
+        _say.rpc(text.strip_edges())
+
+@rpc("any_peer", "call_local", "reliable")
+func _set_player(gender: int, ready: bool) -> void:
+    var id := multiplayer.get_remote_sender_id()
+    if is_host and players.has(id):
+        players[id]["gender"] = clampi(gender, 0, 1)
+        players[id]["ready"] = ready
+        _roster.rpc(players, map_id, difficulty)
+        players_changed.emit()
+
+func set_player(gender: int, ready: bool) -> void:
+    _set_player.rpc_id(1, gender, ready)
+
+func all_ready() -> bool:
+    for id in players:
+        if id != 1 and not players[id].get("ready", false):
+            return false
+    return true
+
 # ---------- saat bermain ----------
 func _in_game() -> bool:
     return is_instance_valid(game)
@@ -231,7 +264,7 @@ func _ghost(data: Array) -> void:
         game.net_ghost(data)
 
 func send_voice(data: PackedByteArray) -> void:
-    if active and not multiplayer.get_peers().is_empty():
+    if active and not muted and not multiplayer.get_peers().is_empty():
         _voice.rpc(data)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 3)
