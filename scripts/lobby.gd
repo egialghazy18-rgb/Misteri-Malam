@@ -20,6 +20,12 @@ func _ready() -> void:
     get_tree().paused = false
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     _build_menu()
+    var wait := 0.25
+    for item in find_children("*", "Button", true, false):
+        item.modulate.a = 0.0
+        item.create_tween().tween_property(item, "modulate:a", 1.0, 0.35).set_delay(wait)
+        wait += 0.09
+    preload("res://scripts/ui.gd").fade_in(self)
     modal_layer = Control.new()
     modal_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     modal_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -67,6 +73,11 @@ func _margins(parent: Control) -> MarginContainer:
 
 func _build_menu() -> void:
     var back := _image(self, "res://assets/menu_background.png")
+    # Latar bergerak pelan seperti kamera hidup.
+    back.resized.connect(func() -> void: back.pivot_offset = back.size * 0.5)
+    var drift := back.create_tween().set_loops()
+    drift.tween_property(back, "scale", Vector2(1.09, 1.09), 14.0).set_trans(Tween.TRANS_SINE)
+    drift.tween_property(back, "scale", Vector2.ONE, 14.0).set_trans(Tween.TRANS_SINE)
     back.modulate = Color(0.82, 0.86, 0.92)
     _shade(self)
     var column := VBoxContainer.new()

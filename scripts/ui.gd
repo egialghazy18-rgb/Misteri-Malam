@@ -115,3 +115,18 @@ static func modal(parent: Node, title: String) -> VBoxContainer:
     rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     box.add_child(rule)
     return box
+
+# Layar memudar dari hitam, tetap berjalan saat game dijeda.
+static func fade_in(parent: Node, seconds: float = 0.9) -> void:
+    var layer := CanvasLayer.new()
+    layer.layer = 50
+    layer.process_mode = Node.PROCESS_MODE_ALWAYS
+    parent.add_child(layer)
+    var black := ColorRect.new()
+    black.color = Color.BLACK
+    black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    layer.add_child(black)
+    black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var tween := black.create_tween()
+    tween.tween_property(black, "modulate:a", 0.0, seconds).set_trans(Tween.TRANS_SINE)
+    tween.tween_callback(layer.queue_free)

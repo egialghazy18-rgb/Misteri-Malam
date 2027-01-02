@@ -45,6 +45,7 @@ var target_timer := 0.0
 var ghost_sync: Array = []
 
 func _ready() -> void:
+    preload("res://scripts/ui.gd").fade_in(self, 1.6)
     get_tree().paused = false
     SaveManager.apply_graphics(get_viewport())
     online = Net.active
