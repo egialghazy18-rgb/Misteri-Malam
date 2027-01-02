@@ -60,9 +60,26 @@ static func make(kind: String) -> AudioStreamWAV:
     return wav
 
 static func player(parent: Node, kind: String, db: float = 0.0) -> AudioStreamPlayer:
-    var file := "res://assets/sfx/%s.mp3" % kind  # suara buatan ElevenLabs bila ada
     var node := AudioStreamPlayer.new()
-    node.stream = load(file) if ResourceLoader.exists(file) else make(kind)
+    node.stream = _file(kind)
+    if node.stream == null:
+        node.stream = make(kind)
     node.volume_db = db
     parent.add_child(node)
     return node
+
+# File di assets/sfx (mp3, ogg, atau wav) menggantikan suara sintetis bawaan.
+static func _file(kind: String) -> AudioStream:
+    for ext in ["mp3", "ogg", "wav"]:
+        var path := "res://assets/sfx/%s.%s" % [kind, ext]
+        if not ResourceLoader.exists(path):
+            continue
+        var stream: AudioStream = load(path)
+        if kind == "drone":
+            if stream is AudioStreamWAV:
+                stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+                stream.loop_end = int(stream.get_length() * stream.mix_rate)
+            else:
+                stream.set("loop", true)
+        return stream
+    return null
