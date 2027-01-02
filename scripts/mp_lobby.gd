@@ -5,7 +5,7 @@ signal closed
 
 const UI := preload("res://scripts/ui.gd")
 const Avatar := preload("res://scripts/avatar.gd")
-const GENDERS := ["COWOK", "CEWEK"]
+const GENDERS := ["REMY", "CEWEK", "ELY"]
 
 var mode := "start"
 var body: VBoxContainer
@@ -150,7 +150,7 @@ func _start_page() -> void:
     _button("KEMBALI", _close)
 
 func _toggle_gender() -> void:
-    SaveManager.gender = 1 - SaveManager.gender
+    SaveManager.gender = (SaveManager.gender + 1) % 3
     SaveManager.save_settings()
     _show_character()
     _refresh()
@@ -262,7 +262,7 @@ func _mic() -> void:
     _refresh()
 
 func _swap(ready: bool) -> void:
-    SaveManager.gender = 1 - SaveManager.gender
+    SaveManager.gender = (SaveManager.gender + 1) % 3
     SaveManager.save_settings()
     _show_character()
     Net.set_player(SaveManager.gender, ready)

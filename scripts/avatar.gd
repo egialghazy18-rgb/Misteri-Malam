@@ -20,6 +20,9 @@ var torch: MeshInstance3D
 var material: ShaderMaterial
 var nick := ""
 
+const NAMES := ["REMY", "CEWEK", "ELY"]
+const MODELS := ["cowok", "cewek", "cowok2"]
+
 func build(gender: int, player_name: String) -> void:
     nick = player_name
     camera = Node3D.new()
@@ -29,7 +32,7 @@ func build(gender: int, player_name: String) -> void:
     add_child(rig)
     material = ShaderMaterial.new()
     material.shader = load("res://shaders/character.gdshader")
-    for part in Model._load(FILES[gender]):
+    for part in Model._load(FILES[1 if gender == 1 else 0]):
         var node := Node3D.new()
         node.position = part[2]
         var parent: Node3D = nodes[part[1]] if part[1] != "" else rig
@@ -50,6 +53,7 @@ func build(gender: int, player_name: String) -> void:
     torch.material_override = glow
     torch.position = Vector3(0, -0.32, -0.04)
     nodes["elbow_r"].add_child(torch)
+    _load_mixamo(gender)
     tag = Label3D.new()
     tag.text = player_name
     tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -71,6 +75,68 @@ func plain() -> void:
         if item.material_override == material:
             item.material_override = flat
 
+var anim: AnimationPlayer
+
+# Kalau ada karakter Mixamo di assets/chars, pakai itu menggantikan model bawaan.
+func _load_mixamo(gender: int) -> void:
+    var path := "res://assets/chars/%s.fbx" % MODELS[clampi(gender, 0, 2)]
+    if not ResourceLoader.exists(path):
+        return
+    var model: Node3D = load(path).instantiate()
+    model.rotation.y = PI
+    add_child(model)
+    rig.visible = false
+    for mesh in model.find_children("*", "MeshInstance3D", true, false):
+        for i in mesh.mesh.get_surface_count():
+            var source = mesh.mesh.surface_get_material(i)
+            if source is BaseMaterial3D:
+                var flat: BaseMaterial3D = source.duplicate()
+                flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+                flat.albedo_color = Color(0.75, 0.72, 0.68)
+                mesh.set_surface_override_material(i, flat)
+    if not ResourceLoader.exists("res://assets/chars/idle.fbx"):
+        _arms_down(model)
+    var players := model.find_children("*", "AnimationPlayer", true, false)
+    if players.is_empty():
+        return
+    anim = players[0]
+    var library := AnimationLibrary.new()
+    for kind in ["idle", "walk", "run"]:
+        var file := "res://assets/chars/%s.fbx" % kind
+        if not ResourceLoader.exists(file):
+            continue
+        var other: Node = load(file).instantiate()
+        for source in other.find_children("*", "AnimationPlayer", true, false):
+            var names: PackedStringArray = source.get_animation_list()
+            if not names.is_empty():
+                var clip: Animation = source.get_animation(names[0]).duplicate()
+                clip.loop_mode = Animation.LOOP_LINEAR
+                library.add_animation(kind, clip)
+        other.free()
+    anim.add_animation_library("gerak", library)
+
+# Tanpa animasi, model Mixamo berdiri pose T: turunkan lengannya.
+func _arms_down(model: Node) -> void:
+    for skel in model.find_children("*", "Skeleton3D", true, false):
+        for i in skel.get_bone_count():
+            var bone: String = skel.get_bone_name(i)
+            var kids: PackedInt32Array = skel.get_bone_children(i)
+            if kids.is_empty() or not (bone.ends_with("LeftArm") or bone.ends_with("RightArm")):
+                continue
+            var pose: Transform3D = skel.get_bone_global_pose(i)
+            var along: Vector3 = (skel.get_bone_global_pose(kids[0]).origin - pose.origin).normalized()
+            var turn := Quaternion(along, Vector3(signf(along.x) * 0.14, -1.0, 0.0).normalized())
+            var parent: Transform3D = skel.get_bone_global_pose(skel.get_bone_parent(i))
+            var local := parent.basis.orthonormalized().inverse() * (Basis(turn) * pose.basis.orthonormalized())
+            skel.set_bone_pose_rotation(i, local.get_rotation_quaternion())
+
+func _play_mixamo() -> void:
+    if anim == null:
+        return
+    var kind := "idle" if pace < 0.3 else ("walk" if pace < 3.2 else "run")
+    if anim.has_animation("gerak/" + kind) and anim.current_animation != "gerak/" + kind:
+        anim.play("gerak/" + kind, 0.25)
+
 func update_state(pos: Vector3, yaw: float, pitch: float, flags: int) -> void:
     if pos.distance_to(target) > 6.0:
         position = pos
@@ -85,6 +151,7 @@ func _process(delta: float) -> void:
     if rig == null or nick == "":
         return
     var before := position
+    _play_mixamo()
     position = position.lerp(target, minf(delta * 12.0, 1.0))
     rotation.y = lerp_angle(rotation.y, target_yaw, minf(delta * 12.0, 1.0))
     var travelled := Vector2(position.x - before.x, position.z - before.z).length()

@@ -95,7 +95,7 @@ func _build_menu() -> void:
     if SaveManager.has_save():
         entries.append(["LANJUTKAN", _start.bind(true)])
     entries.append_array([["MAIN BARU", _choose_map], ["MAIN BERSAMA", _multiplayer], ["PENGATURAN", _settings],
-        ["CARA MAIN", _guide], ["TENTANG", _about], ["KELUAR", get_tree().quit]])
+        ["KARAKTER", _characters], ["CARA MAIN", _guide], ["TENTANG", _about], ["KELUAR", get_tree().quit]])
     for entry in entries:
         var item := UI.menu_item(entry[0])
         item.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -246,3 +246,6 @@ func _play_splash() -> void:
     tween.tween_property(bar, "value", 100.0, 2.4)
     tween.tween_property(splash, "modulate:a", 0.0, 0.5)
     tween.tween_callback(splash.queue_free)
+
+func _characters() -> void:
+    add_child(preload("res://scripts/char_select.gd").new())

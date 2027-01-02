@@ -151,7 +151,7 @@ func _register(nick: String, gender: int) -> void:
     if not is_host:
         return
     var id := multiplayer.get_remote_sender_id()
-    players[id] = {"name": nick.left(14), "gender": clampi(gender, 0, 1)}
+    players[id] = {"name": nick.left(14), "gender": clampi(gender, 0, 2)}
     _roster.rpc(players, map_id, difficulty)
     players_changed.emit()
     # Masuk lagi saat permainan sudah berjalan.
@@ -203,7 +203,7 @@ func say(text: String) -> void:
 func _set_player(gender: int, ready: bool) -> void:
     var id := multiplayer.get_remote_sender_id()
     if is_host and players.has(id):
-        players[id]["gender"] = clampi(gender, 0, 1)
+        players[id]["gender"] = clampi(gender, 0, 2)
         players[id]["ready"] = ready
         _roster.rpc(players, map_id, difficulty)
         players_changed.emit()
