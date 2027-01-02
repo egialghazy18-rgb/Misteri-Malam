@@ -397,8 +397,13 @@ func _process(delta: float) -> void:
     player.flicker = (ghost.active and ghost_distance < 7.0) or flicker > 0.0
 
     beat_timer -= delta
+    _feel(delta)
     if hud.danger > 0.05 and beat_timer <= 0.0:
+        sounds["beat"].pitch_scale = lerpf(0.95, 1.2, hud.danger)
+        sounds["beat"].volume_db = lerpf(-6.0, 5.0, hud.danger)
         sounds["beat"].play()
+        if hud.danger > 0.6 and SaveManager.vibrate:
+            Input.vibrate_handheld(45)
         beat_timer = lerpf(1.3, 0.45, hud.danger)
     event_timer -= delta
     if event_timer <= 0.0:
@@ -494,15 +499,28 @@ func show_dialog(lines: Array, done: Callable = Callable(), index: int = 0) -> v
     var box := VBoxContainer.new()
     frame.add_child(box)
     var line: Array = lines[index]
-    box.add_child(UI.label(line[0], 22, UI.RED))
+    var colors := {"KAMU": Color(0.55, 0.8, 1.0), "KUNTILANAK": Color(1.0, 0.3, 0.3), "PENJAGA HUTAN": Color(0.6, 0.85, 0.55)}
+    box.add_child(UI.label(line[0], 24, colors.get(line[0], Color(0.92, 0.76, 0.45))))
     var words := UI.label(line[1], 24, UI.WHITE)
     words.size_flags_vertical = Control.SIZE_EXPAND_FILL
     box.add_child(words)
     words.visible_ratio = 0.0
-    words.create_tween().tween_property(words, "visible_ratio", 1.0, line[1].length() * 0.03)
+    var typing := words.create_tween()
+    typing.tween_property(words, "visible_ratio", 1.0, line[1].length() * 0.055)
+    frame.gui_input.connect(func(event: InputEvent) -> void:
+        if event is InputEventMouseButton and event.pressed:
+            typing.kill()
+            words.visible_ratio = 1.0)
     var next := UI.button("LANJUT ▶", true)
     next.size_flags_horizontal = Control.SIZE_SHRINK_END
-    box.add_child(next)
+    var row := HBoxContainer.new()
+    row.alignment = BoxContainer.ALIGNMENT_END
+    box.add_child(row)
+    var skip := UI.button("LEWATI SEMUA")
+    skip.custom_minimum_size = Vector2(220, 56)
+    skip.pressed.connect(finish_dialog)
+    row.add_child(skip)
+    row.add_child(next)
     next.pressed.connect(func() -> void:
         if index + 1 < lines.size():
             show_dialog(lines, done, index + 1)
@@ -637,7 +655,40 @@ func _hurt() -> void:
     hud.show_message("KAMU DICAKAR! Menjauh!")
     _jumpscare(false)
 
+var slow_time := 0.0
+var tutor_time := 0.0
+var tutor_step := 0
+
+# Getar layar saat hantu dekat, penghemat FPS otomatis, dan tutorial singkat.
+func _feel(delta: float) -> void:
+    var cam := get_viewport().get_camera_3d()
+    if cam != null:
+        var shake: float = maxf(hud.danger - 0.55, 0.0) * 0.05
+        cam.h_offset = randf_range(-shake, shake)
+        cam.v_offset = randf_range(-shake, shake)
+    if Engine.get_frames_per_second() < 27:
+        slow_time += delta
+        if slow_time > 8.0 and SaveManager.res_scale > 0.65:
+            SaveManager.res_scale = 0.65
+            SaveManager.film = false
+            apply_settings()
+            hud.show_message("Grafik diturunkan agar lancar")
+    if SaveManager.tutorial_done:
+        return
+    tutor_time -= delta
+    if tutor_time > 0.0:
+        return
+    var tips := ["Geser kiri untuk jalan, kanan untuk melihat", "Senter menguras baterai. Matikan bila perlu", "Detak jantung makin keras: hantu dekat", "Tombol POV mengganti sudut pandang"]
+    hud.show_message(tips[tutor_step])
+    tutor_time = 6.0
+    tutor_step += 1
+    if tutor_step >= tips.size():
+        SaveManager.tutorial_done = true
+        SaveManager.save_settings()
+
 func _jumpscare(keep: bool) -> void:
+    if SaveManager.vibrate:
+        Input.vibrate_handheld(450)
     var scare := Jumpscare.new()
     add_child(scare)
     scare.start(["kunti", "merangkak", "pocong"][ghost.kind], keep, sounds["sting"])

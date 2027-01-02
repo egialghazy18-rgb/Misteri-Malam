@@ -11,8 +11,11 @@ static func style(bg: Color, border: Color) -> StyleBoxFlat:
     var s := StyleBoxFlat.new()
     s.bg_color = bg
     s.border_color = border
-    s.set_border_width_all(1)
-    s.set_corner_radius_all(2)
+    s.set_border_width_all(2)
+    s.set_corner_radius_all(16)
+    s.corner_detail = 8
+    s.shadow_color = Color(0, 0, 0, 0.35)
+    s.shadow_size = 6
     s.set_content_margin_all(18)
     return s
 
@@ -47,11 +50,11 @@ static func button(caption: String, highlighted: bool = false) -> Button:
     b.add_theme_font_size_override("font_size", 20)
     for key in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
         b.add_theme_color_override(key, WHITE)
-    var normal := style(RED.darkened(0.25) if highlighted else Color(1, 1, 1, 0.05), RED if highlighted else LINE)
+    var normal := style(RED.darkened(0.3) if highlighted else Color(0.1, 0.085, 0.08, 0.92), Color(0.87, 0.73, 0.45) if highlighted else Color(0.87, 0.73, 0.45, 0.35))
     normal.set_content_margin_all(8)
     var pressed: StyleBoxFlat = normal.duplicate()
     pressed.bg_color = RED
-    pressed.border_color = RED.lightened(0.2)
+    pressed.border_color = Color(1.0, 0.86, 0.55)
     b.add_theme_stylebox_override("normal", normal)
     b.add_theme_stylebox_override("hover", normal)
     b.add_theme_stylebox_override("pressed", pressed)
