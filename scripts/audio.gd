@@ -60,8 +60,9 @@ static func make(kind: String) -> AudioStreamWAV:
     return wav
 
 static func player(parent: Node, kind: String, db: float = 0.0) -> AudioStreamPlayer:
+    var file := "res://assets/sfx/%s.mp3" % kind  # suara buatan ElevenLabs bila ada
     var node := AudioStreamPlayer.new()
-    node.stream = make(kind)
+    node.stream = load(file) if ResourceLoader.exists(file) else make(kind)
     node.volume_db = db
     parent.add_child(node)
     return node
