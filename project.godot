@@ -8,14 +8,12 @@ application/boot_splash/fullsize=true
 boot_splash/show_image=false
 config/icon="res://assets/app_icon.png"
 config/name="Misteri Malam"
-config/quit_on_go_back=false
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="Co-op horror survival prototype. First milestone: playable single-player mission slice."
 
 [autoload]
 SaveManager="*res://scripts/save_manager.gd"
-Net="*res://scripts/net.gd"
 
 [display]
 window/size/viewport_width=1280
@@ -23,7 +21,6 @@ window/size/viewport_height=720
 window/size/window_width_override=960
 window/size/window_height_override=540
 window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"
@@ -31,10 +28,6 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.012, 0.016, 0.02, 1)
 textures/vram_compression/import_etc2_astc=true
-
-[gui]
-
-theme/custom_font="res://assets/fonts/DMSans.ttf"
 
 [input]
 move_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":87),Object(InputEventKey,"physical_keycode":4194320)]}
@@ -44,35 +37,3 @@ move_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":68)
 interact={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":69)]}
 flashlight={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":70)]}
 sprint={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194325)]}
-
-[audio]
-
-general/text_to_speech=true
-driver/enable_input=true
-
-[shader_globals]
-
-flash_pos={
-"type": "vec3",
-"value": Vector3(0, 0, 0)
-}
-flash_dir={
-"type": "vec3",
-"value": Vector3(0, 0, -1)
-}
-flash_on={
-"type": "float",
-"value": 1.0
-}
-fog_color={
-"type": "vec3",
-"value": Vector3(0.01, 0.015, 0.03)
-}
-exposure={
-"type": "float",
-"value": 1.0
-}
-fog_density={
-"type": "float",
-"value": 0.03
-}
