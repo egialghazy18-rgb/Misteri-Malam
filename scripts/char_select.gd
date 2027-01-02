@@ -19,6 +19,22 @@ func _ready() -> void:
     back.modulate = Color(0.3, 0.27, 0.27)
     add_child(back)
     back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    # Sorot lampu hangat di belakang karakter.
+    var ramp := Gradient.new()
+    ramp.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+    ramp.colors = PackedColorArray([Color(0.95, 0.68, 0.35, 0.34), Color(0.5, 0.12, 0.08, 0.12), Color(0, 0, 0, 0.75)])
+    var radial := GradientTexture2D.new()
+    radial.gradient = ramp
+    radial.fill = GradientTexture2D.FILL_RADIAL
+    radial.fill_from = Vector2(0.5, 0.48)
+    radial.fill_to = Vector2(0.5, 1.15)
+    radial.width = 512
+    radial.height = 512
+    var light := TextureRect.new()
+    light.texture = radial
+    light.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    add_child(light)
+    light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var frame := SubViewportContainer.new()
     frame.stretch = true
     add_child(frame)
@@ -43,27 +59,40 @@ func _ready() -> void:
     _disc(0.85, -0.06, Color(0.09, 0.075, 0.07))
     _disc(0.92, -0.075, Color(0.62, 0.48, 0.24))
     _disc(1.5, -0.12, Color(0.035, 0.03, 0.03))
-    title = UI.label("", 38, Color(0.92, 0.78, 0.48))
-    add_child(title)
-    title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    title.offset_top = 24.0
-    var row := HBoxContainer.new()
-    row.alignment = BoxContainer.ALIGNMENT_CENTER
-    row.add_theme_constant_override("separation", 14)
-    add_child(row)
-    row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-    row.offset_top = -92.0
-    row.offset_bottom = -24.0
+    var panel := UI.panel()
+    add_child(panel)
+    panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+    panel.offset_left = 36.0
+    panel.offset_top = 36.0
+    panel.offset_bottom = -36.0
+    panel.offset_right = 336.0
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 14)
+    panel.add_child(column)
+    column.add_child(UI.label("PILIH KARAKTER", 20, UI.MUTED))
+    title = UI.label("", 46, Color(0.92, 0.78, 0.48))
+    column.add_child(title)
     for i in Avatar.NAMES.size():
         var card := UI.button(Avatar.NAMES[i])
-        card.custom_minimum_size = Vector2(190, 64)
+        card.custom_minimum_size = Vector2(240, 64)
         card.pressed.connect(_show.bind(i))
-        row.add_child(card)
+        column.add_child(card)
         cards.append(card)
     var done := UI.button("PAKAI KARAKTER", true)
-    done.custom_minimum_size = Vector2(260, 64)
+    done.custom_minimum_size = Vector2(300, 68)
     done.pressed.connect(_confirm)
-    row.add_child(done)
+    add_child(done)
+    done.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    done.offset_left = -336.0
+    done.offset_right = -36.0
+    done.offset_top = -104.0
+    done.offset_bottom = -36.0
+    var hint := UI.label("Geser untuk memutar", 18, UI.MUTED)
+    add_child(hint)
+    hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+    hint.offset_top = -40.0
+    hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    preload("res://scripts/ui.gd").fade_in(self, 0.5)
     _show(choice)
 
 func _disc(radius: float, y: float, color: Color) -> void:
@@ -88,6 +117,7 @@ func _show(index: int) -> void:
     stage.add_child(preview)
     preview.build(choice, "")
     preview.material.set_shader_parameter("studio", 1.0)
+    preview.torch.visible = false
     if preview.anim != null and preview.anim.has_animation("gerak/idle"):
         preview.anim.play("gerak/idle")
     title.text = Avatar.NAMES[choice]

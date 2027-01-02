@@ -86,6 +86,7 @@ func _load_mixamo(gender: int) -> void:
     model.rotation.y = PI
     add_child(model)
     rig.visible = false
+    _fit_height(model, 1.72)
     for mesh in model.find_children("*", "MeshInstance3D", true, false):
         for i in mesh.mesh.get_surface_count():
             var source = mesh.mesh.surface_get_material(i)
@@ -114,6 +115,25 @@ func _load_mixamo(gender: int) -> void:
                 library.add_animation(kind, clip)
         other.free()
     anim.add_animation_library("gerak", library)
+
+# Samakan tinggi semua model Mixamo, berapa pun skala file aslinya.
+func _fit_height(model: Node3D, height: float) -> void:
+    var low := INF
+    var high := -INF
+    for skel in model.find_children("*", "Skeleton3D", true, false):
+        var xf: Transform3D = skel.transform
+        var node: Node = skel.get_parent()
+        while node != model and node is Node3D:
+            xf = node.transform * xf
+            node = node.get_parent()
+        for i in skel.get_bone_count():
+            var y: float = (xf * skel.get_bone_global_rest(i).origin).y
+            low = minf(low, y)
+            high = maxf(high, y)
+    if high - low > 0.001:
+        var s := height / (high - low)
+        model.scale = Vector3.ONE * s
+        model.position.y = -low * s
 
 # Tanpa animasi, model Mixamo berdiri pose T: turunkan lengannya.
 func _arms_down(model: Node) -> void:
