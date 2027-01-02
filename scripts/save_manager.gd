@@ -1,4 +1,5 @@
 extends Node
+var third_person := true
 
 const SAVE_PATH := "user://misteri_malam_save.cfg"
 const SETTINGS_PATH := "user://misteri_malam_settings.cfg"

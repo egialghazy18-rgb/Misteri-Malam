@@ -149,7 +149,7 @@ func _hand(id: String, x: float, right: bool) -> void:
     draw_set_transform(Vector2.ZERO)
 
 func _draw() -> void:
-    if SaveManager.hands:
+    if SaveManager.hands and not SaveManager.third_person:
         _hand("tangan_kiri", size.x * 0.29, false)
         _hand("tangan_kanan", size.x * 0.68, true)
     if SaveManager.show_fps:

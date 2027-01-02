@@ -48,6 +48,7 @@ func _ready() -> void:
     body.top_level = true
     add_child(body)
     body.build(SaveManager.gender, " ")
+    body.material.set_shader_parameter("studio", 0.45)
     body.tag.visible = false
     var layer := CanvasLayer.new()
     layer.layer = 5
@@ -55,7 +56,7 @@ func _ready() -> void:
     pov_button = preload("res://scripts/ui.gd").button("POV")
     pov_button.custom_minimum_size = Vector2(100, 56)
     layer.add_child(pov_button)
-    pov_button.position = Vector2(get_viewport().get_visible_rect().size.x - 340, 18)
+    pov_button.position = Vector2(get_viewport().get_visible_rect().size.x - 420, 24)
     step_sound = Audio.player(self, "step", -10.0)
 
 func toggle_view() -> void:
@@ -71,6 +72,7 @@ func _input(event: InputEvent) -> void:
 func _update_view() -> void:
     pov_button.visible = not locked
     body.visible = third_person
+    SaveManager.third_person = third_person
     var flags := (1 if flash_on else 0) | (2 if crouching else 0) | (4 if downed else 0)
     body.update_state(global_position, yaw, pitch, flags)
     body.tag.visible = false
